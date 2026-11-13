@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useCallback, useState, useRef } from 'react';
 import { supabase } from './lib/supabase';
 import { motion, AnimatePresence } from 'motion/react';
 import { Crown, Sparkles, Trophy, Clock, Swords, Sword, Flame, Zap, Mountain, ChevronRight, Shield, Book, ArrowRight, RotateCcw, Package, Gem, Layers } from 'lucide-react';
@@ -7,6 +7,7 @@ import CharacterMenu from './components/CharacterMenu';
 import HubMenu from './components/HubMenu';
 import AuthScreen from './components/AuthScreen';
 import Gacha from './components/Gacha';
+import EchoGacha from './components/EchoGacha';
 import BattlePass from './components/BattlePass';
 import { AbyssMenu } from './components/AbyssMenu';
 import { MetaGuide } from './components/MetaGuide';
@@ -24,13 +25,15 @@ import {
   addDistortionExpToProgression,
   saveDistortionProgression
 } from './data/distortionData';
-import { characterBlueprints, createBasicEnemy, createTrainingDummy, generateArtifact, ARTIFACT_DUNGEONS, STORY_CHAPTERS, generateAbyssWaves, createBossRushEnemy, generateBossRushWave, createGlitchSectorEnemy, createTrialEnemy, getCharSplash, formatStatName, formatStatValue, CHARACTER_PREFERENCES, getAdaptiveStoryStageLevel } from './data';
-import { Combatant, PlayerProfile, GameRoute, Artifact, StoryStage, ArtifactSlot } from './types';
+import { applySetBonuses, characterBlueprints, createBasicEnemy, createTrainingDummy, generateArtifact, ARTIFACT_DUNGEONS, STORY_CHAPTERS, generateAbyssWaves, createBossRushEnemy, generateBossRushWave, createGlitchSectorEnemy, createTrialEnemy, getCharSplash, formatStatName, formatStatValue, CHARACTER_PREFERENCES, getAdaptiveStoryStageLevel } from './data';
+import { Combatant, PlayerProfile, GameRoute, Artifact, StoryStage, ArtifactSlot, EchoInstance } from './types';
 import { createGodArtifact, createMediumArtifact } from './components/BattlePassCheatMenu';
 import ArtifactDungeon from './components/ArtifactDungeon';
 import WorldMap from './components/WorldMap';
 import { getNextThursdayResetTime } from './lib/utils';
 import { parseTransferCode, usernameToUUID } from './lib/transferCode';
+import { applyEchoToCombatant } from './lib/echoes';
+import { ECHO_TEMPLATES } from './data/echoes';
 
 export interface BossRushStageResult {
   stage: number;
@@ -71,6 +74,7 @@ const defaultProfile: PlayerProfile = {
   bossRushSeason3Claimed: false,
   bossRushSeason4Claimed: false,
   bossRushSeason5Claimed: false,
+  bossRushSeason6Claimed: false,
   achievements: {},
   expeditions: [],
   events: {
@@ -79,13 +83,18 @@ const defaultProfile: PlayerProfile = {
     completedTestRuns: [],
     completedTrials: [],
     event15Tickets: 0,
-    event15StoryCompleted: []
+    event15StoryCompleted: [],
+    lioraRouteStage: 0,
+    update20Claimed: false
   },
   gachaPityS: 0,
   gachaPityA: 0,
   gachaPityG: 0,
   gachaPityGCMH: 0,
+  echoGachaPityS: 0,
+  echoGachaPityA: 0,
   gachaGuaranteed: false,
+  echoes: [],
   storyProgress: {
     unlockedChapters: ['chap1'],
     completedStages: []
@@ -188,6 +197,36 @@ export const normalizeAndMigrateProfile = (raw: any): PlayerProfile => {
     }
   });
 
+  const echoes: EchoInstance[] = Array.isArray(parsed.echoes)
+    ? parsed.echoes
+        .filter((echo: EchoInstance) => echo && ECHO_TEMPLATES[echo.templateId])
+        .map((echo: EchoInstance) => ({
+          id: String(echo.id),
+          templateId: echo.templateId,
+          level: Math.max(1, Math.min(80, Math.floor(Number(echo.level) || 1))),
+          ascension: Math.max(0, Math.min(3, Math.floor(Number(echo.ascension) || 0))),
+          resonance: Math.max(1, Math.min(5, Math.floor(Number(echo.resonance) || 1)))
+        }))
+    : [];
+  const echoIds = new Set(echoes.map(echo => echo.id));
+  const equippedEchoIds = new Set<string>();
+  Object.keys(roster).forEach(charId => {
+    const echoId = roster[charId]?.echoId;
+    if (!echoId || !echoIds.has(echoId) || equippedEchoIds.has(echoId)) {
+      roster[charId] = { ...roster[charId], echoId: null };
+    } else {
+      equippedEchoIds.add(echoId);
+    }
+  });
+
+  const echoPityValues = [
+    parsed.echoGachaPityS,
+    parsed.echoGachaPitySByBanner?.streets_remember_rain,
+    parsed.echoGachaPitySByBanner?.when_the_last_rose_burns
+  ].map(value => Math.max(0, Math.min(79, Math.floor(Number(value) || 0))));
+  const echoGachaPityS = Math.max(...echoPityValues);
+  const echoGachaPityA = Math.max(0, Math.min(10, Math.floor(Number(parsed.echoGachaPityA) || 0)));
+
   const teams = parsed.teams || [parsed.team || ['moyan', 'kopro'], ...Array(9).fill([])];
   while (teams.length < 10) teams.push([]);
   const activeTeamIndex = (parsed.activeTeamIndex !== undefined && parsed.activeTeamIndex >= 0 && parsed.activeTeamIndex < 10) 
@@ -244,6 +283,9 @@ export const normalizeAndMigrateProfile = (raw: any): PlayerProfile => {
     ...defaultProfile, 
     ...parsed, 
     artifacts,
+    echoes,
+    echoGachaPityS,
+    echoGachaPityA,
     roster,
     teams,
     activeTeamIndex,
@@ -347,7 +389,7 @@ export const loadLocalProfileForUser = (uid: string | null): PlayerProfile => {
 
 export default function App() {
   const [route, setRoute] = useState<GameRoute | 
-    { type: 'DUNGEON', level: number, dungeonType: 'GOLD' | 'EXP' | 'ARTIFACT', runs?: number } |
+    { type: 'DUNGEON', level: number, dungeonType: 'GOLD' | 'EXP' | 'ARTIFACT', dungeonId?: string, runs?: number } |
     { type: 'ABYSS_FLOOR', level: number, floorId: number } |
     { type: 'STORY_STAGE', stage: StoryStage, chapterId?: string } |
     { type: 'GLITCH_BATTLE', sectorId: number, level: number, name: string, rewardGems: number, rewardGold: number } |
@@ -368,7 +410,8 @@ export default function App() {
   const [bossRushResults, setBossRushResults] = useState<BossRushStageResult[] | null>(null);
   const [bossRushTab, setBossRushTab] = useState<'all' | number>('all');
   const [lastStoryStage, setLastStoryStage] = useState<StoryStage | null>(null);
-  const [lastStoryChapterId, setLastStoryChapterId] = useState<string>('chap1');
+  const [pendingStoryOutro, setPendingStoryOutro] = useState<{ stage: StoryStage; chapterId: string } | null>(null);
+  const clearPendingStoryOutro = useCallback(() => setPendingStoryOutro(null), []);
   const [lastDistortionStageResult, setLastDistortionStageResult] = useState<{ 
     clearedStage: number; 
     nextStage: number;
@@ -829,7 +872,10 @@ export default function App() {
     return teamIds.map(id => {
        const data = profile.roster[id];
        const equippedArts = profile.artifacts.filter(a => data?.artifacts ? Object.values(data.artifacts).includes(a.id) : false);
-       return characterBlueprints[id](id, data?.level || 1, data?.constellation || 0, equippedArts);
+       const combatant = characterBlueprints[id](id, data?.level || 1, data?.constellation || 0, equippedArts);
+       applySetBonuses(combatant, equippedArts);
+       applyEchoToCombatant(combatant, data?.echoId, profile.echoes);
+       return combatant;
     });
   };
 
@@ -841,13 +887,86 @@ export default function App() {
         const slots: ArtifactSlot[] = ['flower', 'plume', 'sands', 'goblet', 'circlet'];
         const trialArts = slots.map(slot => createMediumArtifact(slot, prefSet, id));
         const c = characterBlueprints[id](id, 75, 0, trialArts); 
+        applySetBonuses(c, trialArts);
         if (c.stats.spd < 118) c.stats.spd = 118; 
         return c; 
       })
     : getPartyFromIds(profile.team);
 
+  if (typeof route === 'object' && route.type === 'DUNGEON') {
+    const selectedDungeon = ARTIFACT_DUNGEONS.find(dungeon => dungeon.id === route.dungeonId);
+    selectedDungeon?.effect({
+      playerParty,
+      enemyParty: [],
+      turnQueue: [],
+      activeUnit: null,
+      logs: [],
+      damageDealt: {}
+    });
+  }
+
   const getEnemies = (level: number) => {
      return Array.from({ length: Math.min(level, 4) }).map(() => createBasicEnemy(level));
+  };
+
+  const getStoryEnemies = (stage: StoryStage, chapterId: string) => {
+    const level = getAdaptiveStoryStageLevel(stage, chapterId, profile);
+    const enemies = stage.enemyBlueprintIds?.length
+      ? stage.enemyBlueprintIds.map(id => createBasicEnemy(level, id, false, stage.isBoss || false))
+      : Array.from({ length: Math.min(3, Math.max(1, profile.team?.length || 2)) })
+          .map(() => createBasicEnemy(level, undefined, false, stage.isBoss || false));
+
+    const enemyName = stage.enemyName;
+    if (enemyName) {
+      enemies.forEach(enemy => { enemy.name = enemyName; });
+    }
+
+    return [enemies];
+  };
+
+  const getBannerTestWaves = (testId: string) => {
+    switch (testId) {
+      case 'test_liora':
+        return [
+          [createBasicEnemy(62, 'spark'), createBasicEnemy(62, 'glacier')],
+          [createBasicEnemy(66, 'viper'), createBasicEnemy(66, 'snezhana')],
+          [createBasicEnemy(70, 'tide'), createBasicEnemy(72, 'snezhana', false, true)]
+        ];
+      case 'test_selina':
+        return [
+          [createBasicEnemy(64, 'glacier'), createBasicEnemy(64, 'tide')],
+          [createBasicEnemy(68, 'viper'), createBasicEnemy(68, 'blaze')],
+          [createBasicEnemy(72, 'tide'), createBasicEnemy(74, 'viper', false, true)]
+        ];
+      case 'test_asher':
+        return [
+          [createBasicEnemy(64, 'tide'), createBasicEnemy(64, 'glacier')],
+          [createBasicEnemy(68, 'viper'), createBasicEnemy(68, 'spark')],
+          [createBasicEnemy(72, 'viper'), createBasicEnemy(74, 'aegis', false, true)]
+        ];
+      case 'test_cyrus':
+        return [
+          [createBasicEnemy(66, 'pulse'), createBasicEnemy(66, 'raven')],
+          [createBasicEnemy(70, 'maestro'), createBasicEnemy(70, 'snezhana')],
+          [createBasicEnemy(74, 'spark'), createBasicEnemy(76, 'maestro', false, true)]
+        ];
+      case 'test_vairen':
+        return [[createBasicEnemy(75, 'tide'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]];
+      case 'test_zephyr':
+        return [[createBasicEnemy(75, 'blaze'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]];
+      case 'test_aurum':
+        return [[createBasicEnemy(75), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]];
+      case 'test_krona':
+        return [[createBasicEnemy(75, 'pulse'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]];
+      case 'event15_dd_1':
+        return [[createBasicEnemy(65, 'spark'), createBasicEnemy(65, 'glacier'), createBasicEnemy(65, undefined, false, true)]];
+      case 'event15_dd_2':
+        return [[createBasicEnemy(80, 'pulse'), createBasicEnemy(80, 'blaze', false, true)]];
+      case 'event15_dd_3':
+        return [[createBasicEnemy(95, 'gaia', false, true)]];
+      default:
+        return [[createBasicEnemy(75), createBasicEnemy(75), createBasicEnemy(75)]];
+    }
   };
 
   const handleVictory = (stats: Record<string, number>, finalParty?: Combatant[]) => {
@@ -872,9 +991,9 @@ export default function App() {
     if (typeof route === 'object' && route.type === 'BOSS_RUSH_BATTLE') {
       const stageParty = (finalParty && finalParty.length > 0) ? finalParty : getPartyFromIds(route.teams[route.stage]);
       const bossConfig = [
-        { name: '«Реакторный Титан»', element: 'Pyro', title: 'Этап 1: «Реакторный Титан» (Pyro)' },
-        { name: '«Призматический Титан»', element: 'Pyro', title: 'Этап 2: «Призматический Титан» (Pyro)' },
-        { name: '«Владыка Ледяного Прилива»', element: 'Cryo', title: 'Этап 3: «Владыка Ледяного Прилива» (Cryo)' }
+        { name: '«Страж Последней Клятвы»', element: 'Geo', title: 'Этап 1: «Страж Последней Клятвы» (Geo)' },
+        { name: '«Пожиратель Алого Сада»', element: 'Cryo', title: 'Этап 2: «Пожиратель Алого Сада» (Cryo)' },
+        { name: '«Наблюдатель Бездонного Прилива»', element: 'Electro', title: 'Этап 3: «Наблюдатель Бездонного Прилива» (Electro)' }
       ][route.stage] || { name: 'Босс', element: 'Electro', title: `Этап ${route.stage + 1}` };
 
       const totalDmg = stageParty.reduce((sum, p) => sum + (stats[p.uid] || 0), 0);
@@ -905,18 +1024,18 @@ export default function App() {
       setLastDamageDealt(stats);
       setLastBattleParty(stageParty);
 
-      const alreadyClaimed = !!profile.bossRushSeason5Claimed;
+      const alreadyClaimed = !!profile.bossRushSeason6Claimed;
       const expReward = alreadyClaimed ? 6000 : 30000;
       const goldReward = alreadyClaimed ? 20000 : 150000;
       const gemsDrop = alreadyClaimed ? 0 : 1500;
       const droppedArtifacts = alreadyClaimed ? [] : [
-         ...Array.from({length: 5}, () => generateArtifact("dark_grove", 5)),
-         ...Array.from({length: 5}, () => generateArtifact("wild_hunt", 5))
+         ...Array.from({length: 5}, () => generateArtifact("storm_mirror", 5)),
+         ...Array.from({length: 5}, () => generateArtifact("coral_tide", 5))
       ];
       
       setProfile(p => ({
          ...p,
-         bossRushSeason5Claimed: true,
+         bossRushSeason6Claimed: true,
          gems: p.gems + gemsDrop,
          gold: p.gold + goldReward,
          heroExp: p.heroExp + expReward,
@@ -1229,9 +1348,11 @@ export default function App() {
        if (dung) possibleSets = dung.rewardSets;
     } else if (isStory && typeof route === 'object' && route.type === 'STORY_STAGE') {
        const stage = route.stage;
-       expReward = stage.reward.exp || 0;
-       goldReward = stage.reward.gold || 0;
-       gemsDrop = stage.reward.gems || 0;
+       const alreadyClearedAnomaly = stage.id.startsWith('anomaly_')
+         && Boolean(profile.mapState?.completedAnomalies?.includes(stage.id));
+       expReward = alreadyClearedAnomaly ? 0 : stage.reward.exp || 0;
+       goldReward = alreadyClearedAnomaly ? 0 : stage.reward.gold || 0;
+       gemsDrop = alreadyClearedAnomaly ? 0 : stage.reward.gems || 0;
     }
     
     // Multiply rewards for multi-run dungeons
@@ -1298,10 +1419,6 @@ export default function App() {
     }
 
     const currentStoryStage = (isStory && typeof route === 'object' && route.type === 'STORY_STAGE') ? route.stage : null;
-    if (currentStoryStage) {
-      setLastStoryStage(currentStoryStage);
-      setLastStoryChapterId((route as any).chapterId || 'chap1');
-    }
     
     setProfile(p => {
       let storyProgress = p.storyProgress || { unlockedChapters: ['chap1'], completedStages: [] };
@@ -1367,8 +1484,17 @@ export default function App() {
     }
 
     setLastDrops({ exp: expReward, gold: goldReward, gems: gemsDrop + abyssGems, artifacts: droppedArtifacts });
+    if (currentStoryStage && typeof route === 'object' && route.type === 'STORY_STAGE') {
+      setPendingStoryOutro({ stage: currentStoryStage, chapterId: route.chapterId || 'chap1' });
+      setLastStoryStage(null);
+      setLastDamageDealt(null);
+      setLastDrops(null);
+      setRoute('STORY');
+      return;
+    }
+
     setLastDamageDealt(stats);
-    setLastStoryStage(currentStoryStage);
+    setLastStoryStage(null);
     setRoute('VICTORY');
   };
 
@@ -1384,7 +1510,6 @@ export default function App() {
     } else if (typeof route === 'object' && route.type === 'STORY_STAGE') {
       setLastBattleParty((finalParty && finalParty.length > 0) ? finalParty : playerParty);
       setLastStoryStage(route.stage);
-      setLastStoryChapterId((route as any).chapterId || 'chap1');
     } else {
       setLastBattleParty((finalParty && finalParty.length > 0) ? finalParty : playerParty);
       setLastStoryStage(null);
@@ -1487,7 +1612,15 @@ export default function App() {
       )}
 
       {currentRouteName === 'GACHA' && (
-        <Gacha profile={profile} updateProfile={setProfile} onBack={() => setRoute('HUB')} />
+        <Gacha profile={profile} updateProfile={setProfile} onBack={() => setRoute('HUB')} onShowEchoes={() => setRoute('ECHO_GACHA')} />
+      )}
+      {currentRouteName === 'ECHO_GACHA' && (
+        <EchoGacha
+          profile={profile}
+          updateProfile={setProfile}
+          onBack={() => setRoute('GACHA')}
+          onShowCharacterPrayers={() => setRoute('GACHA')}
+        />
       )}
       {currentRouteName === 'EVENT_GACHA' && (
         <Gacha profile={profile} updateProfile={setProfile} onBack={() => setRoute('HUB')} isEventGacha />
@@ -1557,11 +1690,14 @@ export default function App() {
               ? applyDistortionBuffsToParty(
                   route.teamSlots.map((slot, idx) => createDistortionCombatant(slot.charId, slot.usePlayerBuild, profile, idx)),
                   route.distortionBuffIds
-                )
+                ).map(combatant => {
+                  applyEchoToCombatant(combatant, profile.roster[combatant.id]?.echoId, profile.echoes);
+                  return combatant;
+                })
               : route.type === 'BOSS_RUSH_BATTLE'
               ? getPartyFromIds(route.teams[route.stage])
-              : route.type === 'TRIAL_BATTLE' && route.team 
-                ? getPartyFromIds(route.team) 
+              : route.type === 'TRIAL_BATTLE' && route.team
+                ? playerParty
                 : playerParty
           }
           stageTitle={
@@ -1570,7 +1706,7 @@ export default function App() {
               : route.type === 'DISTORTION_BATTLE'
               ? `ИСКАЖЕНИЕ • ЭТАП ${route.stage} / 10${route.stage === 5 ? ' • [МИД-БОСС]' : route.stage === 10 ? ' • [ФИНАЛЬНЫЙ БОСС]' : ''}`
               : route.type === 'BOSS_RUSH_BATTLE'
-              ? `ТЕНЕВОЙ НАТИСК • СЕЗОН 5 • ЭТАП ${route.stage + 1} / 3`
+              ? `ТЕНЕВОЙ НАТИСК • СЕЗОН 6 • ЭТАП ${route.stage + 1} / 3`
               : route.type === 'STORY_STAGE'
                 ? `СЮЖЕТ: ${route.stage.name.toUpperCase()} (УР. ${getAdaptiveStoryStageLevel(route.stage, (route as any).chapterId || 'chap1', profile)})${route.stage.isBoss ? ' • [БОСС]' : ''}`
                 : route.type === 'GLITCH_BATTLE'
@@ -1607,23 +1743,7 @@ export default function App() {
                             : [createBasicEnemy(95, 'gaia', false, true)]
                         ]
                       : route.isTestRun
-                        ? [
-                            route.testId === 'event15_dd_1'
-                              ? [createBasicEnemy(65, 'spark'), createBasicEnemy(65, 'glacier'), createBasicEnemy(65, undefined, false, true)]
-                              : route.testId === 'event15_dd_2'
-                              ? [createBasicEnemy(80, 'pulse'), createBasicEnemy(80, 'blaze', false, true)]
-                              : route.testId === 'event15_dd_3'
-                              ? [createBasicEnemy(95, 'gaia', false, true)]
-                              : route.testId === 'test_vairen'
-                              ? [createBasicEnemy(75, 'tide'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]
-                              : route.testId === 'test_zephyr'
-                              ? [createBasicEnemy(75, 'blaze'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]
-                              : route.testId === 'test_aurum'
-                              ? [createBasicEnemy(75), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]
-                              : route.testId === 'test_krona'
-                              ? [createBasicEnemy(75, 'pulse'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]
-                              : [createBasicEnemy(75), createBasicEnemy(75), createBasicEnemy(75)]
-                          ]
+                        ? getBannerTestWaves(route.testId || '')
                         : [[createTrialEnemy(route.trialId)]])
                 : route.type === 'DUNGEON'
                   ? Array.from({ length: route.runs || 1 }).map(() => (
@@ -1632,27 +1752,7 @@ export default function App() {
                         : getEnemies(route.level)
                     ))
                   : route.type === 'STORY_STAGE'
-                    ? [
-                        (route.stage.enemyBlueprintIds && route.stage.enemyBlueprintIds.length > 0)
-                          ? route.stage.enemyBlueprintIds.map((id: string) => 
-                              createBasicEnemy(
-                                getAdaptiveStoryStageLevel(route.stage, (route as any).chapterId || 'chap1', profile),
-                                id,
-                                false,
-                                route.stage.isBoss || false
-                              )
-                            )
-                          : Array.from({ 
-                              length: Math.min(3, Math.max(1, (profile.team?.length || 2))) 
-                            }).map(() => 
-                              createBasicEnemy(
-                                getAdaptiveStoryStageLevel(route.stage, (route as any).chapterId || 'chap1', profile),
-                                undefined,
-                                false,
-                                route.stage.isBoss || false
-                              )
-                            )
-                      ]
+                    ? getStoryEnemies(route.stage, route.chapterId || 'chap1')
                     : [getEnemies((route as any).level || 1)]
           } 
           onDefeat={handleDefeat} 
@@ -1713,6 +1813,9 @@ export default function App() {
           updateProfile={setProfile} 
           onBack={() => setRoute('HUB')} 
           onStartStage={(stage, chapterId) => setRoute({ type: 'STORY_STAGE', stage, chapterId })}
+          postBattleStage={pendingStoryOutro?.stage}
+          postBattleChapterId={pendingStoryOutro?.chapterId}
+          onPostBattleOutroComplete={clearPendingStoryOutro}
         />
       )}
 
@@ -2252,27 +2355,6 @@ export default function App() {
                 </button>
               </div>
             </div>
-          ) : lastStoryStage ? (
-            <div className="flex flex-col items-center gap-5 w-full max-w-lg mt-6">
-              <div className="text-[10px] font-mono text-white/70 bg-[#111111] border border-white/5 px-6 py-3 rounded-full uppercase tracking-widest">
-                Сюжетный этап <span className="text-white font-bold mx-1">«{lastStoryStage.name}»</span> пройден
-              </div>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full">
-                <button 
-                  onClick={() => { setRoute('STORY'); setLastDamageDealt(null); setLastDrops(null); setLastStoryStage(null); }}
-                  className="w-full sm:w-1/2 px-6 py-4 bg-white text-black font-black rounded-full font-mono uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 text-xs"
-                >
-                  <Book className="w-4 h-4" />
-                  <span>К сюжету</span>
-                </button>
-                <button 
-                  onClick={() => { setRoute('HUB'); setLastDamageDealt(null); setLastDrops(null); setLastStoryStage(null); }}
-                  className="w-full sm:w-1/2 px-6 py-4 bg-[#111111] hover:bg-white/10 text-white/70 hover:text-white font-bold rounded-full font-mono uppercase tracking-widest transition-all border border-white/10 hover:border-white/20 hover:scale-[1.02] active:scale-95 text-xs"
-                >
-                  В Хаб
-                </button>
-              </div>
-            </div>
           ) : lastAbyssFloorResult ? (
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-lg mt-6">
               <button 
@@ -2413,30 +2495,12 @@ export default function App() {
               );
             })()}
 
-          {lastStoryStage ? (
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md mt-4">
-              <button 
-                onClick={() => { setRoute({ type: 'STORY_STAGE', stage: lastStoryStage, chapterId: lastStoryChapterId }); setLastDamageDealt(null); }}
-                className="w-full sm:w-1/2 px-6 py-4 bg-white hover:bg-white/90 text-black font-black rounded-full font-mono uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 text-xs"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Повторить</span>
-              </button>
-              <button 
-                onClick={() => { setRoute('STORY'); setLastDamageDealt(null); setLastStoryStage(null); }}
-                className="w-full sm:w-1/2 px-6 py-4 bg-[#111111] hover:bg-white/10 text-white/70 hover:text-white font-bold rounded-full font-mono uppercase tracking-widest transition-all border border-white/10 hover:border-white/20 hover:scale-[1.02] active:scale-95 text-xs"
-              >
-                В сюжет
-              </button>
-            </div>
-          ) : (
-            <button 
-              onClick={() => { setRoute('HUB'); setLastDamageDealt(null); setBossRushResults(null); }}
-              className="w-full sm:w-auto min-w-[240px] px-10 py-4 bg-white hover:bg-white/90 text-black font-black rounded-full font-mono uppercase tracking-widest transition-all border border-white/10 hover:scale-[1.02] active:scale-95 mt-4 text-xs"
-            >
-              В Хаб
-            </button>
-          )}
+          <button
+            onClick={() => { setRoute('HUB'); setLastDamageDealt(null); setBossRushResults(null); }}
+            className="w-full sm:w-auto min-w-[240px] px-10 py-4 bg-white hover:bg-white/90 text-black font-black rounded-full font-mono uppercase tracking-widest transition-all border border-white/10 hover:scale-[1.02] active:scale-95 mt-4 text-xs"
+          >
+            В Хаб
+          </button>
         </div>
       )}
         </motion.div>

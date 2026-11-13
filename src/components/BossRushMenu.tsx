@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Shield, Sword, X, ChevronRight, Skull, ChevronLeft, Zap, Flame, Mountain } from 'lucide-react';
+import { Sword, X, ChevronRight, Skull, ChevronLeft, Flame, Mountain } from 'lucide-react';
 import { PlayerProfile } from '../types';
 import { characterBlueprints, getCharSplash } from '../data';
 import { cn } from '../lib/utils';
@@ -13,35 +13,35 @@ interface BossRushMenuProps {
 
 const BOSSES = [
   { 
-    id: 'reactor_titan',
-    name: 'Реакторный Титан',
+    id: 'covenant_guardian',
+    name: 'Страж Последней Клятвы',
     level: 88,
-    hpText: '720k HP',
-    element: 'Pyro',
-    team: 'Вольта • накопление Вольтажа и Проводящий контур',
-    desc: 'Разгоняет нестабильное ядро серией огненных импульсов. Вольтаж Вольты и активный Проводящий контур замыкают реактор, отражая часть атак и сбивая заряд босса.',
-    icon: Zap, 
-    color: 'text-amber-400'
+    hpText: '820k HP',
+    element: 'Geo',
+    team: 'Уязвимость: физический и Электро-урон (+30%). Сайрус особенно эффективен; подойдут и другие бойцы этих типов.',
+    desc: 'Тяжёлый панцирь Стража хуже выдерживает точечные физические удары и электрические разряды. Используйте подходящую стихию или физического дамагера, чтобы быстрее пробить защиту.',
+    icon: Sword,
+    color: 'text-slate-300'
   },
   { 
-    id: 'prism_colossus', 
-    name: 'Призматический Титан', 
-    level: 92, 
-    hpText: '880k HP', 
-    element: 'Pyro', 
-    team: 'Инеффа • Зефир • Аурум • Рикс',
-    desc: 'Меняет отражающие грани и накапливает энергию для сверхновой. Полный резонанс отряда Инеффы, Зефира, Аурума и Рикса пробивает призму, отражает сверхновую и обрушивает защиту босса.',
-    icon: Flame, 
-    color: 'text-amber-400' 
-  },
-  { 
-    id: 'frost_tide_lord',
-    name: 'Владыка Ледяного Прилива',
-    level: 98, 
-    hpText: '1.25M HP', 
+    id: 'briar_eater',
+    name: 'Пожиратель Алого Сада',
+    level: 93,
+    hpText: '1.08M HP',
     element: 'Cryo',
-    team: 'Кайрен • Нереус • Авелин • Фарина или Снежана',
-    desc: 'Сковывает отряд ледяной водой и усиливается, пока поле заполнено морозом. Кайрен и Нереус ломают ледяной панцирь, Авелин поддерживает водный резонанс, а Фарина или Снежана завершают цикл лечения и контроля.',
+    team: 'Уязвимость: Пиро- и Дендро-урон (+30%). Селина и Ашер хорошо сочетаются, но их можно заменить другими героями этих стихий.',
+    desc: 'Морозная кора Пожирателя слабеет под жаром и живой силой природы. Пиро- и Дендро-атаки наносят ему больше урона; комбинируйте их или используйте любого подходящего бойца.',
+    icon: Flame, 
+    color: 'text-rose-400'
+  },
+  { 
+    id: 'tide_watcher',
+    name: 'Наблюдатель Бездонного Прилива',
+    level: 98, 
+    hpText: '1.32M HP',
+    element: 'Electro',
+    team: 'Уязвимость: Hydro- и Cryo-урон (+30%). Лиора особенно полезна для поддержки отряда, но подойдут и другие герои этих стихий.',
+    desc: 'Электрический барьер Наблюдателя теряет устойчивость от воды и холода. Hydro- и Cryo-урон эффективнее пробивают его защиту; целитель или защитник поможет пережить затяжной бой.',
     icon: Mountain, 
     color: 'text-cyan-400'
   }
@@ -91,11 +91,11 @@ export const BossRushMenu: React.FC<BossRushMenuProps> = ({ profile, onBack, onS
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black uppercase italic tracking-wider flex items-center gap-2 text-white">
-                <Skull className="w-6 h-6 text-fuchsia-500" /> Теневой Натиск: Сезон 5
+                <Skull className="w-6 h-6 text-fuchsia-500" /> Теневой Натиск: Сезон 6
               </h1>
             </div>
             <p className="text-xs text-white/50 font-medium">
-              Обновление 1.5 • три босса и три отдельных отряда
+              Три босса с разными уязвимостями • три отдельных отряда
             </p>
           </div>
         </div>
@@ -112,7 +112,7 @@ export const BossRushMenu: React.FC<BossRushMenuProps> = ({ profile, onBack, onS
       <div className="bg-[#111111]/80 backdrop-blur-sm border-b border-white/5 px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between z-10 shrink-0 gap-3">
          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
             <span className="text-xs sm:text-sm font-bold text-white/80 uppercase tracking-wider">Награды за сезон:</span>
-            {profile.bossRushSeason5Claimed ? (
+            {profile.bossRushSeason6Claimed ? (
                <div className="flex items-center gap-2 flex-wrap">
                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1.5">
                    ✓ Получено
@@ -125,7 +125,7 @@ export const BossRushMenu: React.FC<BossRushMenuProps> = ({ profile, onBack, onS
                    💎 1500 самоцветов
                  </span>
                  <span className="text-[10px] sm:text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 flex items-center gap-1.5">
-                   🛡️ 5 артефактов 5★ «Заросли Тёмного Древа» + 5 «Зов Дикой Охоты»
+                   🛡️ 5 артефактов 5★ «Грозовое Зеркало» + 5 «Коралловый Прилив»
                  </span>
                </div>
             )}

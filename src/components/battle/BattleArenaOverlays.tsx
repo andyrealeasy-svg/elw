@@ -58,6 +58,9 @@ interface ArenaOverlaysProps {
   cmhFullRaveTurns?: number;
   cmhOverbeatTurns?: number;
   cmhFinalDropTurns?: number;
+  // Liora
+  lioraWorldTurns?: number;
+  lioraShelterTurns?: number;
 }
 
 export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
@@ -101,7 +104,9 @@ export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
   isZephyrInParty = false,
   cmhFullRaveTurns = 0,
   cmhOverbeatTurns = 0,
-  cmhFinalDropTurns = 0
+  cmhFinalDropTurns = 0,
+  lioraWorldTurns = 0,
+  lioraShelterTurns = 0
 }) => {
   const isCircuitActive = circuitTurns > 0;
   const isAzureGardenActive = gardenTurns > 0;
@@ -110,9 +115,54 @@ export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
   const isIvaFloraActive = ivaFloralBondTurns > 0 || ivaBloomTurns > 0;
   const isKernOverloadActive = kernOverloadTurns > 0 || kernCritOverloadActive;
   const isCMHRaveActive = cmhFullRaveTurns > 0 || cmhOverbeatTurns > 0;
+  const isLioraWorldActive = lioraWorldTurns > 0;
+  const isLioraShelterActive = lioraShelterTurns > 0;
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-15">
+      <AnimatePresence>
+        {(isLioraWorldActive || isLioraShelterActive) && (
+          <motion.div
+            key="liora-field-aura"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+            className="absolute inset-0 overflow-hidden"
+          >
+            <div className={cn(
+              "absolute inset-0",
+              isLioraWorldActive
+                ? "bg-[radial-gradient(ellipse_at_50%_80%,rgba(56,189,248,0.12),transparent_68%)]"
+                : "bg-[radial-gradient(ellipse_at_50%_90%,rgba(56,189,248,0.07),transparent_58%)]"
+            )} />
+            <motion.div
+              animate={{ opacity: [0.35, 0.7, 0.35], scaleX: [0.9, 1.04, 0.9] }}
+              transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+              className="absolute bottom-5 left-[8%] right-[8%] h-20 rounded-[50%] border border-sky-300/25 shadow-[0_0_26px_rgba(56,189,248,0.12)]"
+            />
+            <svg className="absolute inset-0 h-full w-full opacity-50" preserveAspectRatio="none" viewBox="0 0 1000 500">
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(index => (
+                <motion.path
+                  key={index}
+                  d={`M${30 + index * 84} ${-20 - (index % 3) * 55}L${8 + index * 84} ${100 + (index % 4) * 52}`}
+                  stroke={index % 3 === 0 ? "#e0f2fe" : "#7dd3fc"}
+                  strokeWidth={index % 3 === 0 ? 1.5 : 1}
+                  strokeLinecap="round"
+                  initial={{ opacity: 0, pathLength: 0, y: 0 }}
+                  animate={{ opacity: [0, 0.62, 0], pathLength: [0, 1, 1], y: [0, 90, 160] }}
+                  transition={{ duration: 1.8 + (index % 3) * 0.35, delay: (index % 6) * 0.22, repeat: Infinity, ease: "linear" }}
+                />
+              ))}
+            </svg>
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full border border-sky-300/30 bg-slate-950/45 px-3 py-1 text-[8px] font-black tracking-[0.22em] text-sky-100/70 backdrop-blur-sm">
+              <span>☂</span>
+              <span>{isLioraWorldActive ? "МИР ЛИОРЫ" : "УКРЫТИЕ ЛИОРЫ"}</span>
+              <span className="text-sky-200/50">{isLioraWorldActive ? lioraWorldTurns : lioraShelterTurns} х</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {isCMHRaveActive && (
           <motion.div

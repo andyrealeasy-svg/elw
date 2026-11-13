@@ -14,6 +14,8 @@ const CHARACTER_BURSTS: Record<string, { name: string; title: string; accent: st
   kern: { name: 'КЕРН', title: 'РАСКОЛ ЯДРА ПЛАНЕТЫ', accent: '#f59e0b', secondary: '#fb7185', glow: 'rgba(180,83,9,0.3)' },
   pulse: { name: 'ПУЛЬС', title: 'РАЗРЯД ПРЕДЕЛЬНОЙ ЧАСТОТЫ', accent: '#a5b4fc', secondary: '#22d3ee', glow: 'rgba(99,102,241,0.24)' },
   kopro: { name: 'КОПРО', title: 'ЯРОСТЬ ПЕРВОЗДАННОЙ РОЩИ', accent: '#a3e635', secondary: '#34d399', glow: 'rgba(101,163,13,0.24)' },
+  liora: { name: 'ЛИОРА', title: 'МИР ЗА ГРАНИЦЕЙ ЗОНТА', accent: '#7dd3fc', secondary: '#c4b5fd', glow: 'rgba(56,189,248,0.24)' },
+  renn: { name: 'РЕНН', title: 'ДОСТАВКА ЛЮБОЙ ЦЕНОЙ', accent: '#fbbf24', secondary: '#fde68a', glow: 'rgba(245,158,11,0.25)' },
 };
 
 const CharacterScene: React.FC<{ character: string; accent: string; secondary: string }> = ({ character, accent, secondary }) => {
@@ -85,6 +87,45 @@ const CharacterScene: React.FC<{ character: string; accent: string; secondary: s
           {[0, 1, 2, 3].map((index) => <motion.path key={index} d={`M${180 + index * 190} ${125 + (index % 2) * 300}C${115 + index * 190} ${60 + (index % 2) * 300} ${100 + index * 190} ${190 + (index % 2) * 300} ${180 + index * 190} ${240 + (index % 2) * 300}C${260 + index * 190} ${170 + (index % 2) * 300} ${245 + index * 190} ${55 + (index % 2) * 300} ${180 + index * 190} ${125 + (index % 2) * 300}Z`} fill={`${index % 2 ? secondary : accent}40`} stroke={index % 2 ? secondary : accent} strokeWidth="3" initial={{ y: -60, rotate: -30 }} animate={{ y: 70, rotate: 35 }} transition={{ duration: 1.05, delay: index * 0.06 }} />)}
           <motion.path d="M340 465L615 105M572 110L650 84L623 160Z" stroke="#ecfccb" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" fill={`${accent}88`} />
           <motion.path d="M500 170L545 280L665 245L580 330L640 450L525 375L430 460L470 345L350 300L475 285Z" fill={`${secondary}28`} stroke={secondary} strokeWidth="3" />
+        </>
+      );
+    case 'liora':
+      return (
+        <>
+          <motion.ellipse cx="500" cy="370" rx="245" ry="92" stroke={accent} strokeWidth="4" strokeDasharray="12 9" initial={{ scale: 0.35, opacity: 0 }} animate={{ scale: [0.35, 1, 1.15], opacity: [0, 0.75, 0] }} transition={{ duration: 1.05 }} />
+          <motion.ellipse cx="500" cy="370" rx="175" ry="62" stroke={secondary} strokeWidth="3" initial={{ scale: 0.25, opacity: 0 }} animate={{ scale: [0.25, 1, 1.1], opacity: [0, 0.65, 0] }} transition={{ duration: 0.9, delay: 0.08 }} />
+          <motion.path d="M385 225C392 125 437 70 500 70C563 70 608 125 615 225L385 225Z" fill={`${accent}22`} stroke="#e0f2fe" strokeWidth="5" />
+          <motion.path d="M500 225V440M465 440H535M500 440L467 480M405 270C365 315 413 345 390 390M500 265C460 310 508 340 485 385M595 270C555 315 603 345 580 390" stroke={secondary} strokeWidth="5" strokeLinecap="round" />
+          {[0, 1, 2, 3, 4].map(index => <motion.path key={index} d={`M${260 + index * 120} 90V170M${246 + index * 120} 146L${260 + index * 120} 165L${274 + index * 120} 146`} stroke={accent} strokeWidth="3" strokeLinecap="round" initial={{ y: -25, opacity: 0 }} animate={{ y: 120, opacity: [0, 0.8, 0] }} transition={{ duration: 0.8, delay: index * 0.07 }} />)}
+        </>
+      );
+    case 'renn':
+      return (
+        <>
+          {[0, 1, 2].map(index => (
+            <motion.rect
+              key={index}
+              x={330 + index * 36}
+              y={190 + index * 24}
+              width={340 - index * 72}
+              height={220 - index * 48}
+              rx="12"
+              fill={`${index === 1 ? secondary : accent}12`}
+              stroke={index === 1 ? secondary : accent}
+              strokeWidth={index === 1 ? 4 : 2}
+              strokeDasharray={index === 1 ? '12 8' : 'none'}
+              initial={{ rotate: -18, scale: 0.3, opacity: 0 }}
+              animate={{ rotate: index % 2 ? 18 : -18, scale: [0.3, 1.15, 1], opacity: [0, 0.9, 0] }}
+              transition={{ duration: 0.85, delay: index * 0.08 }}
+            />
+          ))}
+          <motion.path d="M365 235H635V405H365Z" fill={`${accent}24`} stroke={secondary} strokeWidth="5" />
+          <motion.path d="M368 240L500 340L632 240M370 400L462 325M630 400L538 325" stroke="#fffbeb" strokeWidth="4" strokeLinejoin="round" />
+          <motion.path d="M500 94L532 172L616 180L552 237L570 320L500 278L430 320L448 237L384 180L468 172Z" fill={`${secondary}48`} stroke="#fffbeb" strokeWidth="4" />
+          <motion.path d="M500 282V344M470 314H530" stroke="#78350f" strokeWidth="6" strokeLinecap="round" />
+          {[0, 1, 2, 3].map(index => (
+            <motion.path key={`route-${index}`} d={`M${110 + index * 230} 100V165M${94 + index * 230} 147L${110 + index * 230} 165L${126 + index * 230} 147`} stroke={secondary} strokeWidth="4" strokeLinecap="round" initial={{ y: -35, opacity: 0 }} animate={{ y: 80, opacity: [0, 0.9, 0] }} transition={{ duration: 0.75, delay: index * 0.09 }} />
+          ))}
         </>
       );
     default:

@@ -62,6 +62,56 @@ export const EffectsOverlay = memo(forwardRef<EffectsOverlayRef, { unitId: strin
         return <div className="anim-impact-burst absolute text-yellow-300 text-5xl select-none">✨</div>;
       case "ultimate_aoe":
         return <div className="anim-shockwave-ring absolute w-28 h-28 rounded-full border-4 border-white/70 shadow-[0_0_20px_rgba(255,255,255,0.8)] z-50" />;
+      case "liora_rain":
+      case "liora_echo":
+      case "liora_shelter":
+      case "liora_world":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className={`anim-shockwave-ring absolute rounded-full border-2 ${type === 'liora_world' ? 'h-40 w-40 border-sky-200 shadow-[0_0_28px_rgba(56,189,248,0.7)]' : 'h-28 w-28 border-sky-300 shadow-[0_0_18px_rgba(56,189,248,0.55)]'}`} />
+            <svg className={`${type === 'liora_world' ? 'h-44 w-44' : 'h-32 w-32'} overflow-visible`} viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r={type === 'liora_world' ? 58 : 46} stroke="#7dd3fc" strokeWidth="2" strokeDasharray="5 7" className="anim-bloom-rotate" />
+              <path d="M37 57C38 34 52 21 70 21C88 21 102 34 103 57L37 57Z" fill="rgba(14,165,233,0.26)" stroke="#e0f2fe" strokeWidth="3" />
+              <path d="M70 57V103M58 103H82M70 103L63 112" stroke="#bae6fd" strokeWidth="3" strokeLinecap="round" />
+              <path d="M43 69C38 76 48 81 43 88M70 68C65 75 75 80 70 87M97 69C92 76 102 81 97 88" stroke={type === 'liora_echo' ? '#c4b5fd' : '#38bdf8'} strokeWidth="2.5" strokeLinecap="round" className="anim-impact-burst" />
+              {type === 'liora_rain' && (
+                <>
+                  <path d="M31 28L27 38M49 15L46 25M92 18L89 28M111 34L107 44M22 78L18 88M120 79L116 89" stroke="#e0f2fe" strokeWidth="2" strokeLinecap="round" className="anim-impact-burst" />
+                  <circle cx="34" cy="99" r="4" fill="#bae6fd" className="anim-impact-burst" />
+                  <circle cx="106" cy="101" r="3" fill="#e0f2fe" className="anim-impact-burst" />
+                </>
+              )}
+              {(type === 'liora_world' || type === 'liora_shelter') && (
+                <>
+                  <path d="M22 105C38 93 51 98 62 105M118 105C102 93 89 98 78 105" stroke="#bae6fd" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="31" cy="45" r="3" fill="#e0f2fe" />
+                  <circle cx="108" cy="43" r="3" fill="#e0f2fe" />
+                </>
+              )}
+            </svg>
+          </div>
+        );
+      case "renn_attack":
+      case "renn_delivery":
+      case "renn_letter_impact":
+      case "renn_ultimate":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className={`anim-shockwave-ring absolute rounded-full border-2 ${type === 'renn_ultimate' ? 'h-36 w-36 border-amber-200 shadow-[0_0_26px_rgba(251,191,36,0.7)]' : 'h-24 w-24 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.55)]'}`} />
+            <svg className={`${type === 'renn_ultimate' ? 'h-40 w-40' : 'h-28 w-28'} overflow-visible`} viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r={type === 'renn_ultimate' ? 58 : 44} stroke="#fbbf24" strokeWidth="2" strokeDasharray="4 7" className="anim-bloom-rotate" />
+              <path d="M42 43H98V88H42Z" fill="rgba(217,119,6,0.28)" stroke="#fef3c7" strokeWidth="3" />
+              <path d="M44 46L70 68L96 46M44 86L62 69M96 86L78 69" stroke="#fde68a" strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M70 20L76 32L89 34L79 43L81 56L70 50L59 56L61 43L51 34L64 32Z" fill="#fbbf24" stroke="#fffbeb" strokeWidth="2" className="anim-impact-burst" />
+              {type === 'renn_ultimate' && (
+                <>
+                  <path d="M18 105L37 86M122 105L103 86M70 125V101" stroke="#fde68a" strokeWidth="3" strokeLinecap="round" className="anim-impact-burst" />
+                  <text x="70" y="112" textAnchor="middle" fill="#fffbeb" fontSize="9" fontWeight="900" letterSpacing="2">EXPRESS</text>
+                </>
+              )}
+            </svg>
+          </div>
+        );
       case "cmh_drop":
       case "cmh_field_drop":
       case "cmh_drop_impact":
@@ -1494,6 +1544,146 @@ export const EffectsOverlay = memo(forwardRef<EffectsOverlayRef, { unitId: strin
               <circle cx="75" cy="75" r="8" fill="#365314" stroke="#d9f99d" strokeWidth="2" />
             </svg>
             <span className="absolute text-2xl text-lime-100">✦</span>
+          </div>
+        );
+
+      case "kamikaze_blade":
+      case "kamikaze_overload":
+      case "kamikaze_ram":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-red-500 shadow-[0_0_30px_rgba(239,68,68,0.9)]" />
+            <svg className="h-44 w-44 overflow-visible anim-impact-burst" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="52" stroke="#f87171" strokeWidth="2" strokeDasharray="5 6" className="anim-bloom-rotate" />
+              <path d="M37 106L96 31L108 42L49 117Z" fill="#7f1d1d" stroke="#fecaca" strokeWidth="3" />
+              <path d="M78 42L100 61M45 99L65 115" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+              <path d="M70 18V38M70 102V122M18 70H38M102 70H122" stroke="#fb7185" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="70" cy="70" r="12" fill="#991b1b" stroke="#fee2e2" strokeWidth="2" />
+            </svg>
+          </div>
+        );
+
+      case "patch_bag":
+      case "patch_first_aid":
+      case "patch_emergency":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-emerald-300 shadow-[0_0_25px_rgba(52,211,153,0.8)]" />
+            <svg className="h-44 w-44 overflow-visible anim-heal-float" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="52" stroke="#6ee7b7" strokeWidth="2" strokeDasharray="6 5" className="anim-bloom-rotate" />
+              <rect x="39" y="46" width="62" height="52" rx="12" fill="#064e3b" stroke="#a7f3d0" strokeWidth="3" />
+              <path d="M55 46V37Q55 29 63 29H77Q85 29 85 37V46" stroke="#a7f3d0" strokeWidth="3" />
+              <path d="M70 57V87M55 72H85" stroke="#ecfdf5" strokeWidth="7" strokeLinecap="round" />
+              <path d="M25 42L31 34M110 105L116 97M26 101L34 107M106 34L114 40" stroke="#bef264" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+          </div>
+        );
+
+      case "miner_pick":
+      case "miner_charge":
+      case "miner_field":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-lg border-2 border-amber-400 shadow-[0_0_30px_rgba(245,158,11,0.85)]" />
+            <svg className="h-44 w-44 overflow-visible anim-fortress-slam" viewBox="0 0 140 140" fill="none">
+              <path d="M70 17L118 44V96L70 123L22 96V44Z" fill="rgba(120,53,15,.32)" stroke="#fbbf24" strokeWidth="3" strokeDasharray="7 4" />
+              <path d="M40 43L97 98M100 42L43 99" stroke="#fed7aa" strokeWidth="3" />
+              <path d="M70 35L80 60L106 70L80 80L70 105L60 80L34 70L60 60Z" fill="#c2410c" stroke="#fff7ed" strokeWidth="3" />
+              <circle cx="70" cy="70" r="8" fill="#fef3c7" />
+            </svg>
+          </div>
+        );
+
+      case "viper_bite":
+      case "viper_cloud":
+      case "viper_feast":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-lime-400 shadow-[0_0_28px_rgba(132,204,22,0.8)]" />
+            <svg className="h-44 w-44 overflow-visible anim-impact-burst" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="52" stroke="#a3e635" strokeWidth="2" strokeDasharray="4 7" className="anim-bloom-rotate" />
+              <path d="M34 104C96 103 41 72 91 61C120 54 100 34 71 38" stroke="#4d7c0f" strokeWidth="9" strokeLinecap="round" />
+              <path d="M71 38L99 31L88 52Z" fill="#84cc16" stroke="#ecfccb" strokeWidth="2" />
+              <circle cx="48" cy="46" r="5" fill="#bef264" />
+              <circle cx="105" cy="92" r="7" fill="#65a30d" stroke="#d9f99d" strokeWidth="2" />
+              <circle cx="40" cy="82" r="4" fill="#d9f99d" />
+            </svg>
+          </div>
+        );
+
+      case "spark_discharge":
+      case "spark_overload":
+      case "spark_short":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-yellow-300 shadow-[0_0_30px_rgba(250,204,21,0.9)]" />
+            <svg className="h-44 w-44 overflow-visible anim-lightning-fork" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="51" stroke="#facc15" strokeWidth="2" strokeDasharray="3 7" className="anim-bloom-rotate" />
+              <path d="M75 18L41 75H65L57 121L101 58H76Z" fill="#eab308" stroke="#fef9c3" strokeWidth="3" strokeLinejoin="round" />
+              <path d="M20 48L35 53M105 91L120 96M27 105L40 98M100 41L114 34" stroke="#fef08a" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+          </div>
+        );
+
+      case "blaze_swing":
+      case "blaze_inferno":
+      case "blaze_nova":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-orange-400 shadow-[0_0_32px_rgba(249,115,22,0.9)]" />
+            <svg className="h-44 w-44 overflow-visible anim-impact-burst" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="50" stroke="#fb923c" strokeWidth="2" strokeDasharray="8 5" className="anim-bloom-rotate" />
+              <path d="M70 18C83 43 107 49 97 76C112 95 91 119 70 122C48 116 31 98 44 77C45 56 60 46 70 18Z" fill="rgba(234,88,12,.42)" stroke="#fed7aa" strokeWidth="3" />
+              <path d="M70 55C81 72 87 80 70 103C54 88 60 73 70 55Z" fill="#facc15" stroke="#fff7ed" strokeWidth="2" />
+              <path d="M24 70H39M101 70H116M39 37L49 47M91 93L102 103" stroke="#fdba74" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+          </div>
+        );
+
+      case "tide_stream":
+      case "tide_recovery":
+      case "tide_prayer":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-cyan-300 shadow-[0_0_28px_rgba(34,211,238,0.85)]" />
+            <svg className="h-44 w-44 overflow-visible anim-impact-burst" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="52" stroke="#67e8f9" strokeWidth="2" strokeDasharray="8 5" className="anim-bloom-rotate" />
+              <path d="M20 79C34 51 47 51 61 79S88 107 102 79S122 53 130 67" stroke="#0891b2" strokeWidth="7" strokeLinecap="round" />
+              <path d="M25 91C41 73 54 74 70 91S100 108 117 88" stroke="#cffafe" strokeWidth="3" strokeLinecap="round" />
+              <path d="M70 30C82 48 88 57 70 72C52 57 58 48 70 30Z" fill="#06b6d4" stroke="#ecfeff" strokeWidth="3" />
+              <circle cx="40" cy="39" r="4" fill="#a5f3fc" />
+              <circle cx="103" cy="42" r="5" fill="#a5f3fc" />
+            </svg>
+          </div>
+        );
+
+      case "nova_crush":
+      case "nova_fervor":
+      case "nova_supernova":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-rose-400 shadow-[0_0_32px_rgba(244,63,94,0.9)]" />
+            <svg className="h-44 w-44 overflow-visible anim-impact-burst" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="52" stroke="#fda4af" strokeWidth="2" strokeDasharray="6 5" className="anim-bloom-rotate" />
+              <path d="M70 17L80 57L121 70L80 82L70 123L59 82L19 70L59 57Z" fill="rgba(225,29,72,.4)" stroke="#fff1f2" strokeWidth="3" />
+              <path d="M70 43V97M43 70H97M51 51L89 89M89 51L51 89" stroke="#fecdd3" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="70" cy="70" r="9" fill="#fff1f2" />
+            </svg>
+          </div>
+        );
+
+      case "glacier_shard":
+      case "glacier_frostbite":
+      case "glacier_age":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-sky-200 shadow-[0_0_30px_rgba(186,230,253,0.9)]" />
+            <svg className="h-44 w-44 overflow-visible anim-impact-burst" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="52" stroke="#bae6fd" strokeWidth="2" strokeDasharray="5 6" className="anim-bloom-rotate" />
+              <path d="M70 22V118M28 46L112 94M28 94L112 46" stroke="#e0f2fe" strokeWidth="5" strokeLinecap="round" />
+              <path d="M70 38L78 62L102 70L78 78L70 102L62 78L38 70L62 62Z" fill="#38bdf8" stroke="#f0f9ff" strokeWidth="3" />
+              <path d="M70 22L61 34M70 22L79 34M28 46L43 45M28 46L34 59M112 94L97 95M112 94L106 81M28 94L34 81M28 94L43 95M112 46L106 59M112 46L97 45" stroke="#7dd3fc" strokeWidth="3" strokeLinecap="round" />
+            </svg>
           </div>
         );
 

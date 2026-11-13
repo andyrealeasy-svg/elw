@@ -26,9 +26,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { CosmicComet, CometTheme } from './CosmicComet';
 
-const LIMITED_S = ["vairen", "iva", "nereus", "volta", "selina", "krona", "asher", "cyrus", "raven", "maestro", "ineffa", "zephyr", "aurum", "aelita", "aveline", "kairen"];
+const LIMITED_S = ["vairen", "iva", "nereus", "volta", "selina", "krona", "asher", "cyrus", "raven", "maestro", "ineffa", "zephyr", "aurum", "aelita", "aveline", "kairen", "liora"];
 const S_POOL = Object.keys(charRarity).filter(id => charRarity[id] === "S");
 const STANDARD_S_POOL = S_POOL.filter(id => !LIMITED_S.includes(id));
+const STANDARD_BANNER_S = ["selva", "moyan", "neuron", "fenris"];
 const A_POOL = Object.keys(charRarity).filter(id => charRarity[id] === "A");
 const B_POOL = Object.keys(charRarity).filter(id => charRarity[id] === "B");
 
@@ -37,6 +38,7 @@ interface Props {
   updateProfile: (updater: (p: PlayerProfile) => PlayerProfile) => void;
   onBack: () => void;
   isEventGacha?: boolean;
+  onShowEchoes?: () => void;
 }
 
 type PullResult = {
@@ -50,10 +52,10 @@ type PullResult = {
   won5050?: boolean | null;
 };
 
-export default function Gacha({ profile, updateProfile, onBack, isEventGacha = false }: Props) {
-  const [activeBanner, setActiveBanner] = useState<string>(isEventGacha ? 'HOFMANNITA' : 'INEFFA');
+export default function Gacha({ profile, updateProfile, onBack, isEventGacha = false, onShowEchoes }: Props) {
+  const [activeBanner, setActiveBanner] = useState<string>(isEventGacha ? 'HOFMANNITA' : 'LIORA');
   
-  const permanentBanners = ['INEFFA', 'VOLTA', 'KAIREN'];
+  const permanentBanners = ['LIORA', 'SELINA', 'ASHER', 'CYRUS'];
   const allAvailableBanners = isEventGacha ? ['HOFMANNITA', 'CMH'] : permanentBanners;
 
   const bannerDisplayDetails: Record<string, {
@@ -143,6 +145,50 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
       sBgAccent: "from-cyan-600/20 to-transparent",
       desc: "Кайрен [S] возвращается! Cryo-боец накапливает осколки инея, усиливает ими AoE-атаки и наносит дополнительные удары по противникам.",
       aRateUps: ["aegis", "pulse", "snezhana"]
+    },
+    LIORA: {
+      title: "ПО ТУ СТОРОНУ ЗОНТА",
+      subtitle: "Тихий дождь",
+      sId: "liora",
+      sName: "Лиора",
+      sElement: "Hydro",
+      sThemeColor: "text-sky-300 border-sky-500/40 bg-sky-950/40",
+      sBgAccent: "from-sky-600/20 to-transparent",
+      desc: "Шанс на получение Лиоры [S] увеличен! Hydro-поддержка укрывает союзников и отражает часть нанесённого ими урона и лечения эхом.",
+      aRateUps: ["echo", "claymore", "viper"]
+    },
+    SELINA: {
+      title: "РОЗА В ПЛАМЕНИ",
+      subtitle: "Песнь алого сада",
+      sId: "selina",
+      sName: "Селина",
+      sElement: "Pyro",
+      sThemeColor: "text-rose-300 border-rose-500/40 bg-rose-950/40",
+      sBgAccent: "from-rose-600/25 to-red-500/10",
+      desc: "Шанс на получение Селины [S] увеличен! Среди A-ранговых персонажей повышен шанс на Эхо, Минёра и Гадюку.",
+      aRateUps: ["echo", "claymore", "viper"]
+    },
+    ASHER: {
+      title: "ЗЕЛЁНЫЙ ОТБЛЕСК",
+      subtitle: "Сердце живого леса",
+      sId: "asher",
+      sName: "Ашер",
+      sElement: "Dendro",
+      sThemeColor: "text-emerald-300 border-emerald-500/40 bg-emerald-950/40",
+      sBgAccent: "from-emerald-600/25 to-lime-500/10",
+      desc: "Шанс на получение Ашера [S] увеличен! Среди A-ранговых персонажей повышен шанс на Эхо, Минёра и Гадюку.",
+      aRateUps: ["echo", "claymore", "viper"]
+    },
+    CYRUS: {
+      title: "ПОСЛЕДНИЙ РУБЕЖ",
+      subtitle: "Страж на краю мира",
+      sId: "cyrus",
+      sName: "Сайрус",
+      sElement: "Physical",
+      sThemeColor: "text-red-300 border-red-500/40 bg-red-950/40",
+      sBgAccent: "from-red-600/25 to-orange-500/10",
+      desc: "Шанс на получение Сайруса [S] увеличен! Среди A-ранговых персонажей повышен шанс на Эхо, Минёра и Гадюку.",
+      aRateUps: ["echo", "claymore", "viper"]
     },
     HOFMANNITA: {
       title: "ХАЙП НА ПОЛНУЮ",
@@ -266,7 +312,7 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
         if (activeBanner === 'STANDARD' || isGBanner) {
            charId = STANDARD_S_POOL[Math.floor(Math.random() * STANDARD_S_POOL.length)];
         } else {
-           const featuredS = activeBanner.toLowerCase();
+           const featuredS = currentBannerData.sId;
 
            if (currentGuaranteed) {
               charId = featuredS;
@@ -377,6 +423,7 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
       case 'KRONA': return <Snowflake className="w-4 h-4 text-cyan-400" />;
       case 'AVELINE': return <Flower2 className="w-4 h-4 text-pink-400" />;
       case 'KAIREN': return <Snowflake className="w-4 h-4 text-cyan-400" />;
+      case 'LIORA': return <Flower2 className="w-4 h-4 text-sky-300" />;
       case 'VOLTA': return <Zap className="w-4 h-4 text-violet-400" />;
       case 'SELINA': return <Flower2 className="w-4 h-4 text-rose-400" />;
       case 'ASHER': return <Hammer className="w-4 h-4 text-emerald-400" />;
@@ -398,6 +445,7 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
     switch (bKey) {
       case 'AVELINE': return 'bg-blue-600 text-white border-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.4)]';
       case 'KAIREN': return 'bg-cyan-600 text-white border-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.4)]';
+      case 'LIORA': return 'bg-sky-600 text-white border-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.4)]';
       case 'VOLTA': return 'bg-violet-600 text-white border-violet-500 shadow-[0_0_12px_rgba(139,92,246,0.4)]';
       case 'SELINA': return 'bg-rose-600 text-white border-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.4)]';
       case 'ASHER': return 'bg-emerald-600 text-white border-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.4)]';
@@ -418,6 +466,7 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
       case 'CMH': return 'CMH';
       case 'AVELINE': return 'Авелин';
       case 'KAIREN': return 'Кайрен';
+      case 'LIORA': return 'Лиора';
       case 'VOLTA': return 'Вольта';
       case 'SELINA': return 'Селина';
       case 'ASHER': return 'Ашер';
@@ -465,6 +514,12 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(168,85,247,0.12)_0%,_transparent_70%)] pointer-events-none"></div>
 
            <div className="z-10 w-full flex flex-col items-center">
+              {!isEventGacha && onShowEchoes && (
+                <div className="mb-5 flex w-full max-w-md gap-2 rounded-2xl border border-white/10 bg-black/30 p-1.5">
+                  <button className="flex-1 rounded-xl bg-white/10 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white">Герои</button>
+                  <button onClick={onShowEchoes} className="flex-1 rounded-xl px-4 py-2.5 text-[10px] font-black uppercase tracking-widest text-white/45 transition hover:bg-sky-500/10 hover:text-sky-200">Отголоски</button>
+                </div>
+              )}
               <div className="flex flex-nowrap justify-start md:justify-center overflow-x-auto max-w-full gap-3 mb-8 w-full px-4 custom-scrollbar pb-2">
                 {(isEventGacha ? allAvailableBanners : ['STANDARD', ...allAvailableBanners]).map((bKey) => {
                   const data = bannerDisplayDetails[bKey as keyof typeof bannerDisplayDetails];
@@ -482,7 +537,22 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
                           : "w-20 sm:w-24 border-white/5 opacity-60 hover:opacity-100 hover:border-white/20"
                       )}
                     >
-                      {splash && (
+                      {bKey === 'STANDARD' ? (
+                         <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+                           {STANDARD_BANNER_S.map(id => (
+                             <img
+                               key={id}
+                               src={getCharSplash(id) || ""}
+                               alt={characterBlueprints[id]("temp", 1, 0).name}
+                               className={cn(
+                                 "h-full w-full object-cover object-top transition-all duration-500",
+                                 isActive ? "opacity-90" : "opacity-35 grayscale group-hover:grayscale-0 group-hover:opacity-70"
+                               )}
+                               referrerPolicy="no-referrer"
+                             />
+                           ))}
+                         </div>
+                      ) : splash && (
                          <img 
                            src={splash} 
                            alt={data.title} 
@@ -524,12 +594,29 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
                      {/* Ambient glow matching banner element */}
                      <div className={`absolute inset-0 opacity-25 pointer-events-none transition-opacity duration-500 bg-gradient-to-tr ${
                         activeBanner === 'VOLTA' ? 'from-violet-500/30 to-cyan-500/20' :
-                        activeBanner === 'SELINA' ? 'from-rose-500/30 to-rose-500/20' :
+                        activeBanner === 'LIORA' ? 'from-sky-400/30 to-blue-500/20' :
+                        activeBanner === 'SELINA' ? 'from-rose-500/30 to-red-500/20' :
+                        activeBanner === 'ASHER' ? 'from-emerald-500/30 to-lime-500/20' :
+                        activeBanner === 'CYRUS' ? 'from-red-500/30 to-orange-500/20' :
                         'from-indigo-500/30 to-purple-500/20'
                      }`}></div>
                      
-                     {/* Background splash of the featured char */}
-                     {getCharSplash(currentBannerData.sId) && (
+                     {/* Character artwork for the selected banner */}
+                     {activeBanner === 'STANDARD' ? (
+                        <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 pointer-events-none select-none z-0">
+                           {STANDARD_BANNER_S.map(id => (
+                              <img
+                                 key={id}
+                                 src={getCharSplash(id) || ""}
+                                 alt={characterBlueprints[id]("temp", 1, 0).name}
+                                 className="h-full w-full object-cover object-top"
+                                 referrerPolicy="no-referrer"
+                              />
+                           ))}
+                           <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a]/55 to-[#0a0a0a]/15"></div>
+                           <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0a]/70 via-transparent to-transparent"></div>
+                        </div>
+                     ) : getCharSplash(currentBannerData.sId) && (
                         <div className="absolute inset-0 pointer-events-none select-none z-0">
                            <img 
                               src={getCharSplash(currentBannerData.sId) || ""} 
@@ -559,7 +646,7 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
 
                         {/* Bottom Side: Featured S Character + A Characters Rateup */}
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-auto">
-                           {/* Left side: Golden 5-Star S-rank character information */}
+                           {/* Featured 5-Star S-rank characters */}
                            <div className="flex flex-col">
                               <div className="flex items-center gap-2">
                                  <span className={`text-[10px] font-black tracking-wider px-2 py-0.5 rounded uppercase ${
@@ -569,14 +656,12 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
                                  }`}>
                                        {isGBanner ? 'Рекомендуемый G-Ранг' : 'Рекомендуемый S-Ранг'}
                                  </span>
-                                 <span className="text-xs text-white/70 font-mono font-bold">
-                                    [{currentBannerData.sElement}]
-                                 </span>
+                                 <span className="text-xs text-white/70 font-mono font-bold">[{currentBannerData.sElement}]</span>
                               </div>
-                              <h3 className="text-xl sm:text-2xl font-black text-white tracking-wide mt-1 flex items-center gap-1.5 drop-shadow-[0_2px_4px_rgba(0,0,0,1)]">
+                              <h3 className="mt-1 flex items-center gap-1.5 text-xl font-black tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,1)] sm:text-2xl">
                                  {currentBannerData.sName}
                               </h3>
-                              <div className="flex gap-0.5 mt-1">
+                              <div className="mt-1 flex gap-0.5">
                                  {Array.from({length: isGBanner ? 6 : 5}).map((_, idx) => (
                                     <Star key={idx} className={`w-4 h-4 fill-current ${isGBanner ? 'text-fuchsia-300' : 'text-yellow-400'} drop-shadow-[0_2px_3px_rgba(0,0,0,0.8)] animate-pulse`} style={{ animationDelay: `${idx * 150}ms` }} />
                                  ))}
@@ -992,7 +1077,7 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
                               </>
                            ) : (
                               <>
-                                 <li><span className="text-yellow-400 font-bold">Правило 50/50:</span> При получении персонажа 5★, есть 50% шанс получить главного ивентового героя — <strong>{currentBannerData.sName}</strong>.</li>
+                                 <li><span className="text-yellow-400 font-bold">Правило 50/50:</span> При получении персонажа 5★ есть 50% шанс получить главного героя баннера — <strong>{currentBannerData.sName}</strong>.</li>
                                  <li>Если вы получили стандартного 5★ персонажа, следующий полученный 5★ будет гарантированно 100% ивентовым.</li>
                                  <li>При получении персонажа 4★, есть 50% шанс получить одного из персонажей с повышенным шансом: {currentBannerData.aRateUps.map(id => characterBlueprints[id]("temp",1,0).name).join(', ')}.</li>
                               </>
@@ -1011,8 +1096,8 @@ export default function Gacha({ profile, updateProfile, onBack, isEventGacha = f
                               </div>
                            )}
                            {activeBanner !== 'STANDARD' && !isGBanner && (
-                              <div className="bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 px-3 py-1.5 rounded-lg flex items-center gap-2">
-                                 {getCharEmoji(currentBannerData.sId)} {currentBannerData.sName} <span className="text-[10px] uppercase bg-yellow-500/30 px-1.5 py-0.5 rounded ml-1">Ивент</span>
+                              <div key={currentBannerData.sId} className="bg-yellow-500/20 border border-yellow-500/40 text-yellow-300 px-3 py-1.5 rounded-lg flex items-center gap-2">
+                                 {getCharEmoji(currentBannerData.sId)} {currentBannerData.sName} <span className="text-[10px] uppercase bg-yellow-500/30 px-1.5 py-0.5 rounded ml-1">Повышен шанс</span>
                               </div>
                            )}
                            {!isEventGacha && STANDARD_S_POOL.map(id => {

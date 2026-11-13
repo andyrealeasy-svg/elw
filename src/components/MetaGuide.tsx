@@ -126,99 +126,149 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
     }
   };
 
+  type TierRole = 'mainDps' | 'subDps' | 'support';
   interface TierEntry {
     id: string;
-    c?: number; // Minimum constellation for this tier if it's an "upgrade"
+    note?: string;
+    noteType?: 'expert' | 'partner' | 'green';
   }
 
-  const tierList: Record<string, TierEntry[]> = {
-    'T0': [
-      { id: 'vairen' },
-      { id: 'nereus' },
-      { id: 'iva' },
-      { id: 'aveline' },
-      { id: 'kairen' },
-      { id: 'volta' },
-      { id: 'ineffa' },
-      { id: 'zephyr' },
-      { id: 'aurum' },
-      { id: 'kern', c: 2 },
-      { id: 'maestro' },
-      { id: 'raven' },
-      { id: 'moyan' },
-      { id: 'aelita' },
-      { id: 'cyrus', c: 2 },
-      { id: 'selina', c: 2 },
-      { id: 'fenris', c: 2 },
-      { id: 'selva', c: 6 },
-      { id: 'neuron', c: 2 },
-      { id: 'hofmannita' },
-      { id: 'cmh', }
-    ],
-    'T0.5': [
-      { id: 'kern' },
-      { id: 'cyrus' },
-      { id: 'selina' },
-      { id: 'asher' },
-      { id: 'fenris' },
-      { id: 'rix', c: 2 },
-      { id: 'gotka', c: 1 },
-      { id: 'echo', c: 6 },
-      { id: 'krona', c: 6 },
-      { id: 'nova', c: 6 },
-      { id: 'selva' },
-      { id: 'neuron' }
-    ],
-    'T1': [
-      { id: 'rix' },
-      { id: 'gotka' },
-      { id: 'snezhana' },
-      { id: 'claymore', c: 1 },
-      { id: 'glacier', c: 6 },
-      { id: 'aegis', c: 6 },
-      { id: 'echo', c: 2 },
-      { id: 'viper', c: 6 },
-      { id: 'nova', c: 2 },
-      { id: 'blaze' },
-      { id: 'tide' },
-      { id: 'pulse' },
-      { id: 'krona' },
-      { id: 'farina', c: 6 }
-    ],
-    'T2': [
-      { id: 'farina', c: 2 },
-      { id: 'claymore' },
-      { id: 'glacier' },
-      { id: 'aegis' },
-      { id: 'gaia' },
-      { id: 'patch', c: 6 },
-      { id: 'kopro' },
-      { id: 'echo' },
-      { id: 'viper' },
-      { id: 'spark', c: 6 }
-    ],
-    'T3': [
-      { id: 'farina' },
-      { id: 'patch' },
-      { id: 'nova' },
-      { id: 'spark' },
-      { id: 'kamikaze' },
-      { id: 'volosatinya' }
-    ]
+  const tierRoles: { id: TierRole; label: string; color: string; icon: React.ReactNode }[] = [
+    { id: 'mainDps', label: 'Дамагеры', color: 'text-rose-300', icon: <Sword className="w-4 h-4" /> },
+    { id: 'subDps', label: 'Саб-дамагеры', color: 'text-violet-300', icon: <Sparkles className="w-4 h-4" /> },
+    { id: 'support', label: 'Саппорты', color: 'text-amber-300', icon: <Shield className="w-4 h-4" /> },
+  ];
+
+  const tierList: Record<string, Record<TierRole, TierEntry[]>> = {
+    T0: {
+      mainDps: [
+        { id: 'kairen' },
+        { id: 'kamikaze' },
+        { id: 'ineffa', note: 'Партнер (Зефир)', noteType: 'partner' },
+        { id: 'viper' },
+        { id: 'renn', note: 'Эксперт (-2)', noteType: 'expert' },
+      ],
+      subDps: [
+        { id: 'nereus', note: 'Флекс', noteType: 'green' },
+        { id: 'snezhana', note: 'Высокая апп.', noteType: 'green' },
+        { id: 'liora', note: 'Эксперт (-1)', noteType: 'expert' },
+        { id: 'zephyr' },
+      ],
+      support: [
+        { id: 'aveline', note: 'Флекс • Комфорт', noteType: 'green' },
+        { id: 'aurum', note: 'Комфорт', noteType: 'green' },
+      ],
+    },
+    'T0.5': {
+      mainDps: [
+        { id: 'gotka' },
+        { id: 'aelita', note: 'Партнер (Ива)', noteType: 'partner' },
+        { id: 'kern' },
+        { id: 'neuron' },
+        { id: 'fenris' },
+        { id: 'claymore' },
+      ],
+      subDps: [
+        { id: 'neuron' },
+        { id: 'vairen' },
+        { id: 'echo' },
+      ],
+      support: [
+        { id: 'volta', note: 'Комфорт', noteType: 'green' },
+        { id: 'maestro' },
+        { id: 'iva' },
+        { id: 'rix' },
+      ],
+    },
+    T1: {
+      mainDps: [
+        { id: 'blaze' },
+        { id: 'cmh' },
+        { id: 'vairen', note: 'Партнер (Нереус)', noteType: 'partner' },
+        { id: 'selva' },
+        { id: 'selina', note: 'Партнер (Ашер)', noteType: 'partner' },
+      ],
+      subDps: [
+        { id: 'krona', note: 'CC', noteType: 'green' },
+        { id: 'hofmannita' },
+        { id: 'farina' },
+        { id: 'raven' },
+      ],
+      support: [
+        { id: 'pulse' },
+        { id: 'tide', note: 'Комфорт', noteType: 'green' },
+        { id: 'asher' },
+      ],
+    },
+    T2: {
+      mainDps: [
+        { id: 'kopro' },
+        { id: 'nova' },
+        { id: 'spark' },
+        { id: 'cyrus', note: 'Партнер (Рейвен)', noteType: 'partner' },
+      ],
+      subDps: [{ id: 'glacier' }],
+      support: [
+        { id: 'gaia', note: 'Комфорт', noteType: 'green' },
+        { id: 'aegis', note: 'Комфорт', noteType: 'green' },
+        { id: 'moyan', note: 'Комфорт', noteType: 'green' },
+      ],
+    },
+    T3: {
+      mainDps: [],
+      subDps: [{ id: 'volosatinya' }],
+      support: [{ id: 'patch' }],
+    },
   };
 
   const getTierInfo = (tier: string) => {
     switch(tier) {
-      case 'T0': return { label: 'Абсолютная Мета', desc: 'Персонажи, ломающие баланс игры. Обязательны к прокачке.', color: 'bg-rose-600 text-white shadow-[0_0_25px_rgba(225,29,72,0.4)]' };
-      case 'T0.5': return { label: 'Элита', desc: 'Почти идеальны, часто требуют созвездий для полного раскрытия.', color: 'bg-orange-500 text-black' };
-      case 'T1': return { label: 'Сильные', desc: 'Очень надежные персонажи, составляющие основу большинства отрядов.', color: 'bg-indigo-500 text-white' };
-      case 'T2': return { label: 'Средние', desc: 'Хороши в своих нишах, требуют специфических условий.', color: 'bg-white/10 text-white/70' };
-      case 'T3': return { label: 'Слабые / Нишевые', desc: 'Требуют огромных вложений или очень специфических отрядов.', color: 'bg-[#1a1a1a] text-white/40' };
+      case 'T0': return { label: 'Вершина меты', desc: 'Исключительно сильны в своей роли.', color: 'bg-rose-600 text-white shadow-[0_0_25px_rgba(225,29,72,0.4)]' };
+      case 'T0.5': return { label: 'Элитный уровень', desc: 'Очень сильные персонажи с высокой ценностью для отряда.', color: 'bg-orange-500 text-black' };
+      case 'T1': return { label: 'Надёжный выбор', desc: 'Сильны в подходящих командах и ситуациях.', color: 'bg-indigo-500 text-white' };
+      case 'T2': return { label: 'Ситуативные', desc: 'Раскрываются в отдельных командах и нишах.', color: 'bg-white/10 text-white/70' };
+      case 'T3': return { label: 'Нишевые', desc: 'Требуют особых условий для эффективной игры.', color: 'bg-[#1a1a1a] text-white/40' };
       default: return { label: 'Неизвестно', desc: '', color: 'bg-[#1a1a1a] text-white' };
     }
   };
 
   const recommendedTeams: TeamComposition[] = [
+    {
+      name: "Экспресс-заморозка",
+      description: "Ренн наносит основной урон, а Крона и Снежана поддерживают заморозку и ослабление противников. Авелин усиливает отряд и обеспечивает лечение.",
+      members: ['renn', 'krona', 'snezhana', 'aveline'],
+      tags: ["FREEZE", "CRYO", "BURST"]
+    },
+    {
+      name: "Зеркальный разгон",
+      description: "Инеффа ведёт отряд через реакцию Отражения. Хоффманнита и Зефир поддерживают синергию, а Лиора добавляет команде усиление и дополнительный урон.",
+      members: ['ineffa', 'hofmannita', 'zephyr', 'liora'],
+      tags: ["ELECTRO", "REFLECTION", "SYNERGY"]
+    },
+    {
+      name: "Безмолвная метель",
+      description: "Готка и Крона контролируют противников, Снежана усиливает ослабления, а Лиора поддерживает команду и добавляет дополнительный урон.",
+      members: ['gotka', 'krona', 'snezhana', 'liora'],
+      tags: ["CONTROL", "CRYO", "BURST"]
+    },
+    {
+      name: "Прилив вечной зимы",
+      description: "Кайрен и Нереус наносят основной урон, Снежана помогает ослаблять противников, а Лиора усиливает отряд.",
+      members: ['kairen', 'nereus', 'snezhana', 'liora'],
+      tags: ["HYDRO", "CRYO", "SYNERGY"]
+    },
+    {
+      name: "Гадюка и прилив",
+      description: "Гадюка и Вайрен формируют основу атакующего состава, а Лиора и Авелин обеспечивают усиление и поддержку команды.",
+      members: ['viper', 'vairen', 'liora', 'aveline'],
+      tags: ["DENDRO", "HYDRO", "SYNERGY"]
+    },
+    {
+      name: "Цветение вечного моря",
+      description: "Вайрен и Нереус сочетают Дендро и Гидро для атакующего ядра отряда. Лиора и Авелин дополняют команду усилением и поддержкой.",
+      members: ['vairen', 'nereus', 'liora', 'aveline'],
+      tags: ["BLOOM", "DENDRO", "HYDRO"]
+    },
     {
       name: "ХАЙПовый БИТ в каноне",
       description: "Одна из самых простых команд в сборке в Перегрузку. Способна выдавать большой урон.",
@@ -393,11 +443,12 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
   const getElementColor = (charId: string) => {
     // This is a bit redundant but helps with custom styling inside the component
     const char = charId.toLowerCase();
+    if (char === 'renn') return 'text-amber-300 border-amber-400/40 bg-amber-500/10';
     if (['selva', 'neuron', 'spark', 'pulse', 'raven', 'volta', 'zephyr', 'maestro', 'rix'].includes(char)) return 'text-purple-400 border-purple-500/20 bg-purple-500/5';
     if (['moyan', 'claymore', 'aegis', 'aurum', 'kern'].includes(char)) return 'text-amber-400 border-amber-500/20 bg-amber-500/5';
-    if (['gotka', 'selina', 'blaze', 'ineffa'].includes(char)) return 'text-red-400 border-red-500/20 bg-red-500/5';
+    if (['gotka', 'selina', 'blaze', 'ineffa', 'kamikaze', 'cmh'].includes(char)) return 'text-red-400 border-red-500/20 bg-red-500/5';
     if (['krona', 'glacier', 'snezhana', 'farina', 'kairen'].includes(char)) return 'text-cyan-300 border-cyan-500/20 bg-cyan-500/5';
-    if (['aveline', 'tide', 'volosatinya', 'nereus'].includes(char)) return 'text-blue-400 border-blue-500/20 bg-blue-500/5';
+    if (['aveline', 'tide', 'volosatinya', 'nereus', 'liora'].includes(char)) return 'text-blue-400 border-blue-500/20 bg-blue-500/5';
     if (['aelita', 'kopro', 'fenris', 'iva', 'vairen', 'gaia'].includes(char)) return 'text-emerald-400 border-emerald-500/20 bg-emerald-500/5';
     return 'text-white border-white/10 bg-white/5';
   };
@@ -456,6 +507,12 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
                 exit={{ opacity: 0, y: -20 }}
                 className="space-y-12 pb-20"
               >
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-white/10 bg-[#11131a]/75 px-4 py-3 text-[9px] font-black uppercase tracking-wider">
+                  <span className="text-white/40">Пометки:</span>
+                  <span className="text-orange-300">Эксперт — требовательный стиль игры</span>
+                  <span className="text-rose-300">Партнёр — важная синергия</span>
+                  <span className="text-emerald-300">Флекс • комфорт • контроль • аппликация</span>
+                </div>
                 {Object.keys(tierList).map((tier) => {
                   const info = getTierInfo(tier);
                   return (
@@ -477,56 +534,75 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-9 gap-3 sm:gap-4">
-                        {tierList[tier].map((entry) => (
-                          <motion.div 
-                            key={`${tier}-${entry.id}-${entry.c || 0}`}
-                            whileHover={{ y: -5, scale: 1.05 }}
-                            className={cn(
-                              "group p-3 sm:p-4 rounded-3xl border-2 transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden",
-                              getElementColor(entry.id),
-                              tier === 'T0' ? "border-rose-500/40 bg-rose-500/5" : ""
-                            )}
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
+                        {tierRoles.map(role => (
+                          <section
+                            key={`${tier}-${role.id}`}
+                            className="min-w-0 rounded-2xl border border-white/10 bg-[#11131a]/75 p-3 sm:p-4"
                           >
-                            {/* Splash Background */}
-                            <div className="absolute inset-0 opacity-20 group-hover:opacity-40 transition-opacity">
-                               <img 
-                                 src={getCharSplash(entry.id) || ''} 
-                                 alt="" 
-                                 className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500"
-                                 referrerPolicy="no-referrer"
-                               />
-                               <div className="absolute inset-0 bg-[#0a0a0a]/60" />
-                            </div>
-
-                            {tier === 'T0' && !entry.c && (
-                              <div className="absolute top-2 right-2 z-20">
-                                <Sparkles className="w-4 h-4 text-rose-500 animate-pulse" />
+                            <h3 className={cn(
+                              "mb-3 flex items-center gap-2 border-b border-white/10 pb-2 text-[10px] sm:text-xs font-black uppercase tracking-[0.16em]",
+                              role.color
+                            )}>
+                              {role.icon}
+                              {role.label}
+                            </h3>
+                            {tierList[tier][role.id].length > 0 ? (
+                              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-x-2 gap-y-4">
+                                {tierList[tier][role.id].map((entry) => {
+                                  const noteColor = entry.noteType === 'expert'
+                                    ? 'text-orange-300'
+                                    : entry.noteType === 'partner'
+                                      ? 'text-rose-300'
+                                      : 'text-emerald-300';
+                                  return (
+                                    <motion.div
+                                      key={`${tier}-${role.id}-${entry.id}`}
+                                      whileHover={{ y: -3, scale: 1.04 }}
+                                      className="group flex min-w-0 flex-col items-center text-center"
+                                    >
+                                      <div className={cn(
+                                        "relative aspect-square w-full max-w-[88px] overflow-hidden rounded-xl border-2 bg-[#111] shadow-lg transition-all duration-300 group-hover:shadow-xl",
+                                        getElementColor(entry.id)
+                                      )}>
+                                        {getCharSplash(entry.id) ? (
+                                          <img
+                                            src={getCharSplash(entry.id) || ''}
+                                            alt={characterBlueprints[entry.id] ? characterBlueprints[entry.id]("", 1, 0).name : entry.id}
+                                            className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-110"
+                                            referrerPolicy="no-referrer"
+                                          />
+                                        ) : (
+                                          <span className="flex h-full w-full items-center justify-center text-xs font-bold uppercase text-white/80">
+                                            {getCharEmoji(entry.id)}
+                                          </span>
+                                        )}
+                                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-1 pb-1 pt-4">
+                                          <div className="truncate text-[8px] sm:text-[9px] font-black uppercase tracking-tight text-white drop-shadow">
+                                            {characterBlueprints[entry.id] ? characterBlueprints[entry.id]("", 1, 0).name : entry.id}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      {entry.note ? (
+                                        <div className={cn(
+                                          "mt-1.5 w-full text-[8px] sm:text-[9px] font-black uppercase leading-tight tracking-wide",
+                                          noteColor
+                                        )}>
+                                          {entry.note}
+                                        </div>
+                                      ) : (
+                                        <div className="mt-1.5 h-[1em]" />
+                                      )}
+                                    </motion.div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-white/10 text-[9px] font-bold uppercase tracking-widest text-white/20">
+                                —
                               </div>
                             )}
-
-                            {entry.c && (
-                              <div className="absolute top-2 right-2 z-20 bg-amber-500 text-black text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-lg border border-black/10">
-                                C{entry.c}
-                              </div>
-                            )}
-                            
-                            <div className="relative z-10 w-12 h-12 sm:w-16 sm:h-16 rounded-3xl bg-[#111111]/80 border border-white/10 backdrop-blur-sm flex items-center justify-center overflow-hidden mb-2 shadow-xl group-hover:scale-110 transition-transform">
-                              {getCharSplash(entry.id) ? (
-                                <img 
-                                  src={getCharSplash(entry.id) || ''} 
-                                  alt={entry.id} 
-                                  className="w-full h-full object-cover object-top"
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <span className="text-xs font-bold uppercase text-white/80">{entry.id.slice(0, 2)}</span>
-                              )}
-                            </div>
-                            <div className="relative z-10 text-[10px] font-black uppercase tracking-tighter truncate w-full text-white/80 drop-shadow-md">
-                              {characterBlueprints[entry.id] ? characterBlueprints[entry.id]("", 1, 0).name : entry.id}
-                            </div>
-                          </motion.div>
+                          </section>
                         ))}
                       </div>
                     </div>

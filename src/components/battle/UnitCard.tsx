@@ -28,6 +28,7 @@ import {
   KronaTimeAura,
   AurumGoldAura,
   ZephyrMirrorAura,
+  LioraCardAura,
 } from './UnitCardAuras';
 import { EffectsOverlay } from '../EffectsOverlay';
 
@@ -38,6 +39,7 @@ interface UnitCardProps {
   isAttacking: boolean;
   isTargetable: boolean;
   hasRavenInParty: boolean;
+  isLioraWorldActive?: boolean;
   onSelect: (target: Combatant, isPlayer: boolean) => void;
   onRegisterRef: (uid: string, el: any) => void;
 }
@@ -49,6 +51,7 @@ export const UnitCard: React.FC<UnitCardProps> = React.memo(({
   isAttacking,
   isTargetable,
   hasRavenInParty,
+  isLioraWorldActive = false,
   onSelect,
   onRegisterRef,
 }) => {
@@ -82,6 +85,9 @@ export const UnitCard: React.FC<UnitCardProps> = React.memo(({
         isTargetable && !isDead ? "animate-pulse cursor-crosshair border-white ring-2 ring-white ring-offset-2 ring-offset-gray-900" : ""
       )}
     >
+      {!isPlayer && (unit.buffs.rennAddressatTurns || 0) > 0 && (
+        <div className="absolute inset-0 z-20 rounded-xl border-2 border-amber-300/80 shadow-[inset_0_0_18px_rgba(251,191,36,0.28)] pointer-events-none" />
+      )}
       {/* Snow Dust Aura on Enemy (Снежная пыль) */}
       <SnowDustAura 
         active={Boolean(!isPlayer && unit.buffs.snowDust && unit.buffs.snowDust > 0 && !isDead)} 
@@ -89,6 +95,7 @@ export const UnitCard: React.FC<UnitCardProps> = React.memo(({
       />
 
       {/* Dynamic Character Visual Auras (Вольта, Снежана, Авелин, Кайрен, Сайрус, Рейвен, Нереус, Ива, Керн) */}
+      <LioraCardAura unit={unit} isDead={isDead} isWorldActive={isPlayer && isLioraWorldActive} />
       <VoltageCircuitAura unit={unit} isDead={isDead} />
       <OvercoolFrostAura unit={unit} isDead={isDead} />
       <AzurePetalsAura unit={unit} isDead={isDead} />
@@ -194,6 +201,13 @@ export const UnitCard: React.FC<UnitCardProps> = React.memo(({
             {(unit.buffs.cmhFinalDropTurns ?? 0) > 0 && <div className="text-[7px] bg-red-950 text-orange-100 font-black rounded-sm px-0.5 border border-red-300 animate-pulse" title="FINAL DROP">🔥FD:{unit.buffs.cmhFinalDropTurns}</div>}
             {(unit.buffs.cmhEncoreTurns ?? 0) > 0 && <div className="text-[7px] bg-amber-700 text-white font-black rounded-sm px-0.5 border border-amber-200" title="ENCORE">🎤ENC</div>}
             {(unit.buffs.cmhBassTurns ?? 0) > 0 && <div className="text-[7px] bg-red-950 text-orange-200 font-bold rounded-sm px-0.5 border border-orange-400/60" title="Оглушающий бас: Pyro RES -15%">🔊-{unit.buffs.cmhBassResDown || 15}%</div>}
+            {(unit.buffs.lioraShelterTurns ?? 0) > 0 && <div className="text-[7px] bg-sky-950 text-sky-100 font-bold rounded-sm px-0.5 border border-sky-300/60" title={`Укрытие Лиоры: ${unit.buffs.lioraShelterTurns} хода`}>☂️{unit.buffs.lioraShelterTurns}</div>}
+            {unit.id === "liora" && (unit.buffs.lioraWorldTurns ?? 0) > 0 && <div className="text-[7px] bg-cyan-800 text-cyan-100 font-bold rounded-sm px-0.5 border border-cyan-300/60" title="Мир Лиоры">🌧️{unit.buffs.lioraWorldTurns}</div>}
+            {unit.id === "liora" && (unit.buffs.lioraMirrorTurns ?? 0) > 0 && <div className="text-[7px] bg-indigo-800 text-indigo-100 font-bold rounded-sm px-0.5 border border-indigo-300/60" title="Зеркальная Лиора">🪞</div>}
+            {(unit.buffs.rennAddressatTurns ?? 0) > 0 && <div className="text-[7px] bg-amber-950 text-amber-100 font-bold rounded-sm px-0.5 border border-amber-300/70" title={`Адресат: ${unit.buffs.rennAddressatTurns} хода`}>✉️{unit.buffs.rennAddressatTurns}</div>}
+            {(unit.buffs.rennPhysicalResDownTurns ?? 0) > 0 && <div className="text-[7px] bg-orange-950 text-orange-200 font-bold rounded-sm px-0.5 border border-orange-300/60" title={`Physical RES −10%: ${unit.buffs.rennPhysicalResDownTurns} хода`}>⚔️−10%</div>}
+            {unit.id === "renn" && (unit.buffs.rennExpressTurns ?? 0) > 0 && <div className="text-[7px] bg-amber-700 text-white font-black rounded-sm px-0.5 border border-amber-200/80 animate-pulse" title="Экспресс-режим">🚚{unit.buffs.rennExpressTurns}</div>}
+            {unit.id === "renn" && (unit.buffs.rennRouteTurns ?? 0) > 0 && <div className="text-[7px] bg-yellow-900 text-yellow-100 font-bold rounded-sm px-0.5 border border-yellow-300/70" title="Точный маршрут: +20% к следующей атаке по адресу">🎯</div>}
             {(unit.buffs.hofmannitaNeonSceneTurns ?? 0) > 0 && <div className="text-[7px] bg-violet-950 text-fuchsia-200 font-bold rounded-sm px-0.5 border border-fuchsia-400/50" title="Неоновая сцена">🎤{unit.buffs.hofmannitaNeonSceneTurns}</div>}
             {(unit.buffs.hofmannitaMainStageTurns ?? 0) > 0 && <div className="text-[7px] bg-fuchsia-700 text-white font-black rounded-sm px-0.5 border border-fuchsia-200 animate-pulse" title="MAIN STAGE">🎵{unit.buffs.hofmannitaMainStageTurns}</div>}
             {(unit.buffs.hofmannitaOverdriveTurns ?? 0) > 0 && <div className="text-[7px] bg-fuchsia-100 text-fuchsia-950 font-black rounded-sm px-0.5 border border-white animate-pulse" title="OVERDRIVE">⚡OD:{unit.buffs.hofmannitaOverdriveTurns}</div>}

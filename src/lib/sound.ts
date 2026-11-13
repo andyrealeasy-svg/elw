@@ -837,7 +837,7 @@ const playHofmannitaTone = (
   oscillator.stop(startTime + duration + 0.03);
 };
 
-type SignatureCombatCharacter = 'cmh' | 'iva' | 'nereus' | 'kairen' | 'aveline' | 'volta' | 'selina' | 'asher' | 'ineffa' | 'fenris' | 'zephyr' | 'aurum' | 'aelita' | 'maestro' | 'cyrus' | 'raven';
+type SignatureCombatCharacter = 'cmh' | 'iva' | 'nereus' | 'kairen' | 'aveline' | 'volta' | 'selina' | 'asher' | 'ineffa' | 'fenris' | 'zephyr' | 'aurum' | 'aelita' | 'maestro' | 'cyrus' | 'raven' | 'liora' | 'renn';
 type SignatureCombatAction = 'attack' | 'skill' | 'ultimate';
 
 const playSignatureNoise = (
@@ -1049,6 +1049,39 @@ export const playSignatureCombatSound = (
     return;
   }
 
+  if (character === 'liora') {
+    const notes = ultimate ? [196, 261.63, 329.63, 392, 523.25] : skill ? [261.63, 329.63, 392] : [392, 523.25];
+    playSignatureNoise(ctx, now, length(0.16, 0.4, 0.72), ultimate ? 0.012 : 0.009, 950, 220);
+    notes.forEach((frequency, index) => {
+      const at = now + index * (ultimate ? 0.12 : 0.075);
+      playHofmannitaTone(ctx, frequency, at, length(0.2, 0.34, 0.62), 0.026, 'sine', frequency * 1.006);
+      if (skill || ultimate) {
+        playHofmannitaTone(ctx, frequency * 1.5, at + 0.025, length(0.08, 0.13, 0.22), 0.01, 'sine');
+      }
+    });
+    if (skill || ultimate) {
+      playHofmannitaTone(ctx, 130.81, now + 0.08, length(0.08, 0.16, 0.3), ultimate ? 0.035 : 0.022, 'sine', 98);
+    }
+    return;
+  }
+
+  if (character === 'renn') {
+    const notes = ultimate ? [146.83, 196, 246.94, 329.63, 392] : skill ? [196, 246.94, 329.63] : [246.94, 329.63];
+    playSignatureNoise(ctx, now, length(0.12, 0.24, 0.42), ultimate ? 0.018 : 0.011, 1150, 170);
+    notes.forEach((frequency, index) => {
+      const at = now + index * (ultimate ? 0.075 : 0.05);
+      playHofmannitaTone(ctx, frequency, at, length(0.09, 0.16, 0.26), ultimate ? 0.03 : 0.024, 'triangle', frequency * 0.92);
+      if (skill || ultimate) {
+        playHofmannitaTone(ctx, frequency * 1.5, at + 0.018, length(0.05, 0.085, 0.13), 0.009, 'sine');
+      }
+    });
+    if (skill || ultimate) {
+      const thudAt = now + (ultimate ? 0.24 : 0.12);
+      playHofmannitaTone(ctx, ultimate ? 73.42 : 92.5, thudAt, ultimate ? 0.24 : 0.14, ultimate ? 0.055 : 0.038, 'sine', 48.99);
+    }
+    return;
+  }
+
   const pulses = ultimate ? [65.41, 92.5, 130.81, 185] : skill ? [92.5, 130.81, 185] : [130.81, 185];
   pulses.forEach((frequency, index) => {
     const at = now + index * (ultimate ? 0.07 : 0.045);
@@ -1080,6 +1113,8 @@ export const playSignatureSkillSound = (
     case 'maestro':
     case 'cyrus':
     case 'raven':
+    case 'liora':
+    case 'renn':
       if (skillType === 'Attack') playSignatureCombatSound(characterId, 'attack');
       else if (skillType === 'Skill1') playSignatureCombatSound(characterId, 'skill');
       else if (playUltimateImmediately) playSignatureCombatSound(characterId, 'ultimate');

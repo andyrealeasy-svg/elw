@@ -33,6 +33,15 @@ export const ULTIMATE_CHARACTER_CONFIGS: Record<string, { quote: string; title: 
     particleColor: 'rgba(236, 72, 153, 0.9)',
     accentColor: '#f472b6'
   },
+  liora: {
+    title: 'ПО ТУ СТОРОНУ ЗОНТА',
+    subtitle: 'Тихий дождь • Мир Лиоры',
+    quote: '«Останься под зонтом. Здесь дождь больше не причинит вреда.»',
+    themeColor: 'text-sky-100 border-sky-300 [text-shadow:0_0_16px_rgba(125,211,252,0.95)]',
+    bgTint: 'from-sky-950/55 via-indigo-950/35 to-black/75',
+    particleColor: 'rgba(125, 211, 252, 0.9)',
+    accentColor: '#7dd3fc'
+  },
   kairen: {
     title: 'ТРОН ВЕЧНОЙ ЗИМЫ',
     subtitle: 'Владыка Первозданного Ледника',
@@ -249,7 +258,7 @@ export const UltimateCutsceneOverlay: React.FC<{
     setPhase('enter');
 
     // SFX
-    if (cutscene.charId === 'cmh' || cutscene.charId === 'iva' || cutscene.charId === 'nereus' || cutscene.charId === 'kairen' || cutscene.charId === 'aveline' || cutscene.charId === 'volta' || cutscene.charId === 'selina' || cutscene.charId === 'asher' || cutscene.charId === 'ineffa' || cutscene.charId === 'fenris' || cutscene.charId === 'zephyr' || cutscene.charId === 'aurum' || cutscene.charId === 'aelita' || cutscene.charId === 'maestro' || cutscene.charId === 'cyrus' || cutscene.charId === 'raven') {
+    if (cutscene.charId === 'cmh' || cutscene.charId === 'iva' || cutscene.charId === 'nereus' || cutscene.charId === 'kairen' || cutscene.charId === 'aveline' || cutscene.charId === 'volta' || cutscene.charId === 'selina' || cutscene.charId === 'asher' || cutscene.charId === 'ineffa' || cutscene.charId === 'fenris' || cutscene.charId === 'zephyr' || cutscene.charId === 'aurum' || cutscene.charId === 'aelita' || cutscene.charId === 'maestro' || cutscene.charId === 'cyrus' || cutscene.charId === 'raven' || cutscene.charId === 'liora') {
       playSignatureCombatSound(cutscene.charId, 'ultimate');
     } else if (cutscene.charId === 'hofmannita') {
       playHofmannitaUltimateSound();
@@ -525,6 +534,28 @@ export const UltimateCutsceneOverlay: React.FC<{
                 <path d="M 25 100 Q 100 15 175 100 Q 100 185 25 100" stroke="#0ea5e9" strokeWidth="4" fill="rgba(14,165,233,0.2)" />
               </svg>
               <div className="absolute text-3xl bottom-1/4 right-1/4">🌊</div>
+            </div>
+          )}
+
+          {cutscene.charId === 'liora' && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="anim-shockwave-ring absolute w-[min(70vw,440px)] aspect-square rounded-full border-2 border-sky-200/70 shadow-[0_0_44px_rgba(56,189,248,0.42)]" />
+              <svg className="absolute w-full h-full" viewBox="0 0 1000 600" fill="none" preserveAspectRatio="none">
+                <circle cx="500" cy="320" r="205" stroke="#7dd3fc" strokeWidth="2" strokeDasharray="12 10" className="anim-bloom-rotate" />
+                <circle cx="500" cy="320" r="145" stroke="#c4b5fd" strokeWidth="2" strokeDasharray="4 9" />
+                <path d="M330 260C338 140 400 85 500 85C600 85 662 140 670 260L330 260Z" fill="rgba(14,165,233,0.12)" stroke="#e0f2fe" strokeWidth="5" />
+                <path d="M500 260V465M455 465H545M500 465L470 500" stroke="#bae6fd" strokeWidth="6" strokeLinecap="round" />
+                <path d="M250 170V245M235 225L250 245L265 225M400 350V415M385 395L400 415L415 395M600 160V235M585 215L600 235L615 215M750 330V405M735 385L750 405L765 385" stroke="#7dd3fc" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M155 455C275 395 350 410 425 455M845 455C725 395 650 410 575 455" stroke="#c4b5fd" strokeWidth="3" strokeDasharray="9 10" />
+              </svg>
+              <motion.div
+                initial={{ scale: 0.75, opacity: 0 }}
+                animate={{ scale: [0.8, 1.04, 1], opacity: [0, 0.9, 0.75] }}
+                transition={{ duration: 0.9, ease: 'easeOut' }}
+                className="absolute bottom-[18%] rounded-full border border-sky-200/50 bg-black/50 px-5 py-2 text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-sky-100"
+              >
+                Beyond the umbrella
+              </motion.div>
             </div>
           )}
 

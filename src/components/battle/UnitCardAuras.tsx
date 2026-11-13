@@ -3,6 +3,45 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { Combatant } from '../../types';
 
+export const LioraCardAura: React.FC<{ unit: Combatant; isDead: boolean; isWorldActive?: boolean }> = React.memo(({ unit, isDead, isWorldActive = false }) => {
+  const shelterTurns = unit.buffs.lioraShelterTurns ?? 0;
+  const worldActive = !isDead && isWorldActive;
+  const shelterActive = !isDead && shelterTurns > 0;
+  if (!worldActive && !shelterActive) return null;
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        key="liora-card-aura"
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.03 }}
+        transition={{ duration: 0.35 }}
+        className="absolute -inset-1 sm:-inset-1.5 z-30 rounded-xl sm:rounded-2xl pointer-events-none select-none"
+      >
+        <div className={cn(
+          "absolute inset-0 rounded-xl sm:rounded-2xl border anim-subtle-pulse",
+          shelterActive
+            ? "border-sky-200/90 bg-sky-400/[0.08] shadow-[0_0_16px_rgba(56,189,248,0.42)]"
+            : "border-sky-300/45 bg-sky-400/[0.035] shadow-[0_0_10px_rgba(56,189,248,0.2)]"
+        )} />
+        {(shelterActive || (worldActive && unit.id === 'liora')) && (
+          <div className="absolute -top-2 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-full border border-sky-200/60 bg-slate-950/90 px-1.5 py-0.5 text-[7px] font-black tracking-wide text-sky-100 shadow-[0_0_10px_rgba(56,189,248,0.28)] whitespace-nowrap">
+            <span>{shelterActive ? "☂ УКРЫТИЕ" : "☂ МИР ЛИОРЫ"}</span>
+            {shelterActive && <span className="text-sky-200/70">{shelterTurns}</span>}
+          </div>
+        )}
+        {worldActive && (
+          <>
+            <span className="absolute -top-1 left-1/4 text-[8px] text-sky-100/80 anim-float-particle">✦</span>
+            <span className="absolute top-1/3 -right-1 text-[7px] text-cyan-100/80 anim-float-particle" style={{ animationDelay: "350ms" }}>✧</span>
+          </>
+        )}
+      </motion.div>
+    </AnimatePresence>
+  );
+});
+
 // 1. Volta: Electric Voltage & Conduction Circuit Aura
 export const VoltageCircuitAura: React.FC<{ unit: Combatant; isDead: boolean }> = React.memo(({ unit, isDead }) => {
   const voltage = unit.buffs.voltage ?? 0;
@@ -991,5 +1030,4 @@ export const ZephyrMirrorAura: React.FC<{ unit: Combatant; isDead: boolean }> = 
     </AnimatePresence>
   );
 });
-
 

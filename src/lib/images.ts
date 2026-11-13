@@ -60,6 +60,8 @@ export const SPLASH_IMAGES: Record<string, string> = {
   ineffa: 'https://i.postimg.cc/yYH0Gvhr/file-00000000245c820ab3e956a834cc33bd.png',
   maestro: 'https://i.postimg.cc/gJWfFMG1/file-000000009ea882438020bc6ab5929cf6.png',
   volta: 'https://i.postimg.cc/ZqCNNgZN/file-000000008cb0820aa05f0964eb3f4102.png',
+  liora: 'https://i.postimg.cc/pT0sLh9K/photo-2026-11-04-19-26-23.jpg',
+  renn: 'https://i.postimg.cc/85Mf5xnS/photo-2026-11-04-20-03-59.jpg',
   snezhana: 'https://i.postimg.cc/V683Q7Y6/file-00000000529c81f4b71218f74ce069ff.png',
   boss_colossus,
   boss_frost_giant,

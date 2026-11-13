@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { PlayerProfile } from '../types';
-import { CheckCircle2, Gift, Radio, RotateCw, Sparkles, Swords } from 'lucide-react';
+import { CheckCircle2, Coffee, Gem, Gift, Map, Music2, Sparkles, Swords } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { getCharSplash, characterBlueprints } from '../data';
-import VkusnoCollabEvent, { VkusnoLogo } from './VkusnoCollabEvent';
-import Update15Events from './Update15Events';
+import EidoliaEvents, { EidoliaEventId } from './EidoliaEvents';
 
 interface Props {
   profile: PlayerProfile;
@@ -13,40 +12,41 @@ interface Props {
 }
 
 export default function EventsMenu({ profile, updateProfile, setRoute }: Props) {
-  const [subTab, setSubTab] = useState<'TESTRUN' | 'VKUSNO' | 'UPDATE' | 'LOGIN' | 'DD_COLLAB' | 'SIGNAL' | 'CALIBRATION' | 'HUNT'>('DD_COLLAB');
+  const [subTab, setSubTab] = useState<EidoliaEventId | 'TESTRUN' | 'UPDATE' | 'LOGIN'>('LIORA_ROUTE');
   // Dates & Checks
   const todayStr = new Date().toISOString().split('T')[0];
 
   // Helper getters
   const eventsData = profile.events || {};
-  // EVENT 5: TEST RUN (ACCORDING TO BANNERS)
-  // Squads strictly following user's instructions:
-  // Вайрен: Вайрен + Фенрис + Нереус + Авелин
-  // Зефир: Зефир + Инеффа + Эгида + Рикс
-  // Аурум: Аурум + Инеффа + Нейрон + Рикс
-  // Крона: Крона + Аэлита + Ива + Гайя
-  // ==========================================
+  // EVENT: TEST RUN (BANNER 2.0 SYNERGY SQUADS)
   const testRuns = [
-    { 
-      id: 'test_ineffa', 
-      char: 'ineffa', 
-      title: 'Инеффа',
-      desc: 'Солнечная Призма • Ускорение Отражения',
-      team: ['ineffa', 'zephyr', 'aurum', 'rix'] 
+    {
+      id: 'test_liora',
+      char: 'liora',
+      title: 'Лиора',
+      desc: 'Лиора прикрывает отряд, Кайрен и Снежана замедляют врагов, Нереус поддерживает темп',
+      team: ['liora', 'kairen', 'nereus', 'snezhana']
     },
-    { 
-      id: 'test_volta', 
-      char: 'volta', 
-      title: 'Вольта',
-      desc: 'Электрический Шторм • Крит-Бафф & Ударная Волна',
-      team: ['volta', 'selina', 'asher', 'gotka'] 
+    {
+      id: 'test_selina',
+      char: 'selina',
+      title: 'Селина',
+      desc: 'Селина накапливает Угли Розы, Вайрен и Авелин создают Цветение, CMH набирает биты для FULL RAVE',
+      team: ['selina', 'cmh', 'vairen', 'aveline']
     },
-    { 
-      id: 'test_kairen', 
-      char: 'kairen', 
-      title: 'Кайрен',
-      desc: 'Ультимативная заморозка • Трон Льда',
-      team: ['kairen', 'nereus', 'aveline', 'snezhana'] 
+    {
+      id: 'test_asher',
+      char: 'asher',
+      title: 'Ашер',
+      desc: 'Готка копит марионеток для взрыва, Вайрен и Авелин усиливают Дендро-цепочки, Ашер защищает отряд',
+      team: ['asher', 'gotka', 'vairen', 'aveline']
+    },
+    {
+      id: 'test_cyrus',
+      char: 'cyrus',
+      title: 'Сайрус',
+      desc: 'Маэстро изолирует цель и ускоряет очередь, Сайрус исполняет метку, Рейвен и Вольта поддерживают натиск',
+      team: ['cyrus', 'raven', 'maestro', 'volta']
     }
   ];
 
@@ -88,18 +88,18 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
       <div className="w-full md:w-64 lg:w-72 border-r border-white/5 bg-[#0a0a0a] p-4 flex flex-col gap-2 overflow-y-auto shrink-0 md:h-[calc(100vh-120px)] hide-scrollbar">
         <h3 className="text-white/30 text-xs font-black uppercase tracking-widest mb-2 px-2">События</h3>
         
-        <button onClick={() => setSubTab('DD_COLLAB')} className={cn("flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left font-bold transition shrink-0", subTab === 'DD_COLLAB' ? "border-fuchsia-400/40 bg-fuchsia-950/40 text-white" : "border-white/5 bg-[#111111]/40 text-white/65 hover:bg-[#191919]")}>
+        <button onClick={() => setSubTab('LIORA_ROUTE')} className={cn("flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left font-bold transition shrink-0", subTab === 'LIORA_ROUTE' ? "border-fuchsia-400/40 bg-fuchsia-950/40 text-white" : "border-white/5 bg-[#111111]/40 text-white/65 hover:bg-[#191919]")}>
           <Sparkles className="h-5 w-5 shrink-0 text-fuchsia-300" />
-          <span className="min-w-0 flex-1"><span className="block text-[9px] font-black uppercase tracking-wider text-fuchsia-300">Крупное событие</span><span className="block text-xs">На стыке миров</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-[9px] font-black uppercase tracking-wider text-fuchsia-300">Сюжетное событие</span><span className="block text-xs">Маршрут без конечной точки</span></span>
         </button>
-        <button onClick={() => setSubTab('SIGNAL')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'SIGNAL' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
-          <Radio className="h-4 w-4 text-cyan-300" /> Эхо старого маяка
+        <button onClick={() => setSubTab('POSTCARD')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'POSTCARD' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
+          <Map className="h-4 w-4 shrink-0 text-cyan-300" /> Открытка без адреса
         </button>
-        <button onClick={() => setSubTab('CALIBRATION')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'CALIBRATION' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
-          <RotateCw className="h-4 w-4 text-cyan-300" /> Архив звёздных карт
+        <button onClick={() => setSubTab('STREET_MUSIC')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'STREET_MUSIC' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
+          <Music2 className="h-4 w-4 shrink-0 text-cyan-300" /> Мелодия на паузе
         </button>
-        <button onClick={() => setSubTab('HUNT')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'HUNT' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
-          <Swords className="h-4 w-4 text-cyan-300" /> Натиск в сумеречном лесу
+        <button onClick={() => setSubTab('FIVE_MINUTES')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'FIVE_MINUTES' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
+          <Coffee className="h-4 w-4 shrink-0 text-cyan-300" /> Ещё пять минут
         </button>
 
         {/* TEST RUN */}
@@ -117,29 +117,9 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
           </div>
         </button>
 
-        {/* VKUSNO I TOCHKA COLLABORATION */}
-        <button 
-          onClick={() => setSubTab('VKUSNO')} 
-          className={cn(
-            "flex items-center gap-3 px-3.5 py-3 rounded-2xl font-bold transition shrink-0 relative overflow-hidden border",
-            subTab === 'VKUSNO' 
-              ? "bg-[#003c2f] text-emerald-200 border-[#005a46] shadow-md shadow-black/40" 
-              : "bg-[#091410] text-white/80 hover:bg-[#003c2f]/40 hover:text-white border-[#005a46]/30"
-          )}
-        >
-          <VkusnoLogo className="w-7 h-7 shrink-0" />
-          <div className="text-left leading-tight flex-1">
-            <div className="flex items-center gap-1.5 mb-0.5">
-              <span className="text-[9px] font-black uppercase tracking-wider text-white bg-[#f35115] px-1.5 py-0.2 rounded">Коллаб</span>
-              <span className="text-[9px] text-[#f59e0b] font-bold truncate">Сайрус & Рейвен</span>
-            </div>
-            <div className="text-xs sm:text-sm font-black text-white">Вкусно — и точка</div>
-          </div>
-        </button>
-        
         <div className="h-px bg-white/10 w-full my-2"></div>
 
-        {/* UPDATE 1.5 */}
+        {/* UPDATE 2.0 */}
         <button 
           onClick={() => setSubTab('UPDATE')} 
           className={cn(
@@ -147,7 +127,7 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
             subTab === 'UPDATE' ? "bg-emerald-600 text-white" : "text-white/50 hover:bg-[#1a1a1a]/50"
           )}
         >
-          <Gift className="w-4 h-4" /> Обновление 1.5
+          <Gift className="w-4 h-4" /> Обновление 2.0
         </button>
 
         {/* LOGIN 7 DAYS */}
@@ -164,12 +144,11 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
 
       {/* Main Content */}
       <div className="flex-1 p-4 sm:p-6 lg:p-8 bg-black/40 overflow-y-auto relative h-[calc(100vh-160px)] md:h-[calc(100vh-120px)] hide-scrollbar">
-        {(subTab === 'DD_COLLAB' || subTab === 'SIGNAL' || subTab === 'CALIBRATION' || subTab === 'HUNT') && (
-          <Update15Events
+        {(subTab === 'LIORA_ROUTE' || subTab === 'POSTCARD' || subTab === 'STREET_MUSIC' || subTab === 'FIVE_MINUTES') && (
+          <EidoliaEvents
             eventId={subTab}
             profile={profile}
             updateProfile={updateProfile}
-            setRoute={setRoute}
           />
         )}
 
@@ -180,7 +159,7 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
           <div className="space-y-6 max-w-4xl mx-auto">
             <div className="bg-gradient-to-r from-amber-900/40 to-black border border-amber-500/30 rounded-3xl p-6 relative overflow-hidden">
                <h2 className="text-2xl sm:text-3xl font-black text-amber-400 uppercase tracking-tight flex items-center gap-3">
-                 <Swords className="w-8 h-8" /> Тестовый Забег (Баннеры 1.5)
+                 <Swords className="w-8 h-8" /> Тестовый Забег (Баннеры 2.0)
                </h2>
                <p className="text-sm text-white/60 mt-2 max-w-2xl leading-relaxed">
                  Испытайте персонажей текущих баннеров в сбалансированных синергетических отрядах на среднем уровне прокачки! Получите 50 Гемов за каждое первое прохождение.
@@ -225,7 +204,7 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
 
                       <div className="flex items-center justify-between">
                         <span className={cn("text-xs font-mono font-bold px-2 py-1 rounded", isCompleted ? "text-white/40 bg-white/5 line-through" : "text-amber-400 bg-amber-500/10")}>
-                          💎 50 Гемов {isCompleted && <span className="no-underline text-white/40 text-[10px] ml-1">(получено)</span>}
+                          <Gem className="inline h-3.5 w-3.5" /> 50 Гемов {isCompleted && <span className="no-underline text-white/40 text-[10px] ml-1">(получено)</span>}
                         </span>
                         {isCompleted ? (
                           <button 
@@ -253,55 +232,46 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
         )}
 
         {/* ======================================================== */}
-        {/* TAB 6: VKUSNO COLLABORATION                              */}
-        {/* ======================================================== */}
-        {subTab === 'VKUSNO' && (
-          <VkusnoCollabEvent
-            profile={profile}
-            updateProfile={updateProfile}
-            setRoute={setRoute}
-          />
-        )}
-
-        {/* ======================================================== */}
-        {/* TAB: UPDATE 1.5 (800 GEMS)                               */}
+        {/* TAB: UPDATE 2.0 (800 GEMS)                              */}
         {/* ======================================================== */}
         {subTab === 'UPDATE' && (
-          <div className="flex flex-col items-center justify-center h-full w-full max-w-lg mx-auto">
+          <div className="flex min-h-full flex-col items-center justify-start py-4 sm:py-6 w-full max-w-lg mx-auto">
             <div className="w-full bg-[#0a0a0a] border border-emerald-500/30 rounded-3xl p-8 flex flex-col items-center text-center shadow-2xl relative overflow-hidden">
               <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500" />
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-2xl mb-4">
-                💎
+              <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center mb-4">
+                <Gem className="h-7 w-7 text-emerald-300" />
               </div>
-              <h2 className="text-2xl font-black text-white mb-2">Обновление 1.5</h2>
-              <p className="text-xs font-mono text-emerald-300 font-bold mb-3">«На стыке миров: Разломный резонанс»</p>
+              <h2 className="text-2xl font-black text-white mb-2">Обновление 2.0</h2>
+              <p className="text-xs font-mono text-emerald-300 font-bold mb-3">«Город, которого не должно быть»</p>
               <p className="text-sm text-white/60 mb-6 leading-relaxed">
-                Обновление 1.5 открывает путь в измерение Different Dimension: Хофманнита и CMH объединяют силы в новом крупном событии с историей, испытаниями и особой гачей. Также доступны три небольших события. Заберите 800 Камней Истока в честь обновления!
+                Обновление 2.0 открывает путь в Эйдолию — город, чьи улицы меняются вместе с воспоминаниями. Пройдите историю Лиоры и исследуйте небольшие городские события. Заберите 800 Камней Истока в честь обновления!
               </p>
               
               <div className="flex items-center gap-3 mb-8 bg-emerald-950/30 px-6 py-3 rounded-2xl border border-emerald-500/30">
-                 <span className="text-2xl">💎</span>
+                 <Gem className="h-6 w-6 text-emerald-300" />
                  <span className="text-2xl font-black text-emerald-300 font-mono tracking-widest">800</span>
               </div>
               
               <button 
                 onClick={() => {
                   updateProfile(p => {
-                    if (p.events?.update15Claimed) return p;
+                    if (p.events?.update20Claimed) return p;
                     return ({
-                      ...p, gems: p.gems + 800, events: { ...p.events, update15Claimed: true }
+                      ...p, gems: p.gems + 800, events: { ...p.events, update20Claimed: true }
                     });
                   });
                 }}
-                disabled={profile.events?.update15Claimed}
+                disabled={profile.events?.update20Claimed}
                 className={cn(
                   "w-full py-3.5 rounded-2xl font-black uppercase tracking-widest text-xs transition cursor-pointer active:scale-95 shadow-lg", 
-                  profile.events?.update15Claimed
+                  profile.events?.update20Claimed
                     ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed" 
                     : "bg-gradient-to-r from-emerald-400 to-teal-500 text-black hover:from-emerald-300 hover:to-teal-400 shadow-emerald-950/50"
                 )}
               >
-                {profile.events?.update15Claimed ? "Получено" : "Получить 💎 800"}
+                {profile.events?.update20Claimed
+                  ? "Получено"
+                  : <span className="inline-flex items-center justify-center gap-2"><Gem className="h-4 w-4" /> Получить 800</span>}
               </button>
             </div>
           </div>
@@ -323,7 +293,7 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
                   <div key={day} className={cn("aspect-square rounded-2xl border flex flex-col items-center justify-center p-2", isClaimed ? "bg-indigo-900/30 border-indigo-500/50" : isToday ? "bg-indigo-600 border-indigo-400 shadow-lg scale-105 z-10" : "bg-[#0a0a0a] border-white/5 opacity-50")}>
                     <span className={cn("text-[10px] font-bold mb-1", (isClaimed || isToday) ? "text-white" : "text-white/40")}>День {day}</span>
                     {isClaimed ? <CheckCircle2 className="w-5 h-5 text-indigo-400" /> : <Gift className={cn("w-5 h-5", isToday ? "text-white animate-pulse" : "text-white/20")} />}
-                    <span className={cn("text-[10px] mt-1 font-mono font-bold", (isClaimed || isToday) ? "text-indigo-200" : "text-white/30")}>+160 💎</span>
+                    <span className={cn("text-[10px] mt-1 font-mono font-bold flex items-center gap-1", (isClaimed || isToday) ? "text-indigo-200" : "text-white/30")}>+160 <Gem className="h-3 w-3" /></span>
                   </div>
                 );
               })}

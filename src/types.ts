@@ -44,6 +44,35 @@ export interface Combatant {
   cooldowns: Record<string, number>;
   buffs: {
     atk?: number;
+    pyroDmgBoost?: number;
+    dendroDmgBoost?: number;
+    echoPassiveDamagePercent?: number;
+    echoPassiveDamageCondition?: 'always' | 'debuff' | 'aura';
+    echoCinderAtkPerStack?: number;
+    echoCinderCritDamagePerBurningStack?: number;
+    echoCinderStacks?: number;
+    echoCinderTurns?: number;
+    echoCinderFresh?: boolean;
+    echoCinderPersonal?: boolean;
+    echoCinderLinkOwnerUid?: string;
+    echoBurningTurns?: number;
+    echoLastShotDamageBoost?: number;
+    echoLastShotCyrusAtkPercent?: number;
+    echoRoseAtkPerActivation?: number;
+    echoRoseCombinedActivationBonus?: number;
+    echoRoseAtkStacks?: number;
+    echoRoseAtkTurns?: number;
+    echoRoseAtkFresh?: boolean;
+    echoRoseAtkBuffAmount?: number;
+    echoRoseHealUsedThisTurn?: boolean;
+    echoRoseShieldUsedThisTurn?: boolean;
+    echoRoseSelinaPersonal?: boolean;
+    echoRoseSelinaAtkPercent?: number;
+    echoRoseSelinaSkillName?: string;
+    echoRoseSelinaDurationTurns?: number;
+    echoRosePersonalAtkTurns?: number;
+    echoRosePersonalAtkFresh?: boolean;
+    echoRosePersonalAtkAmount?: number;
     def?: number;
     spd?: number;
     shield?: number;
@@ -70,7 +99,10 @@ export interface Combatant {
     critChance?: number;
     skillDmg?: number;
     critDamage?: number;
+    bossRushWeakTo?: Element[];
     hpBoost?: number;
+    rainEchoStacks?: number;
+    rainEcho4pc?: number;
     hpFreeze?: number;
     smolderLink?: number;
     voltage?: number; // Specific to Volta (S-tier Electro Sustain)
@@ -127,6 +159,21 @@ export interface Combatant {
   };
 }
 
+export interface LioraEchoPayload {
+  actorUid: string;
+  lioraUid: string;
+  ratio: number;
+  maxHpBonusRatio: number;
+  constellation: number;
+  damageByTarget: Record<string, number>;
+  healingByTarget: Record<string, number>;
+}
+
+export interface LioraEchoCapture {
+  payload: LioraEchoPayload;
+  schedule: () => void;
+}
+
 export interface BattleState {
   playerParty: Combatant[];
   enemyParty: Combatant[];
@@ -142,9 +189,11 @@ export interface BattleState {
   cmhFinalDropDamage?: boolean;
   cmhOverbeatDamage?: boolean;
   cmhActionId?: string;
+  lioraEchoCapture?: LioraEchoCapture;
+  lioraEchoReplay?: boolean;
 }
 
-export type GameRoute = 'HUB' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'ROSTER' | 'GACHA' | 'EVENT_GACHA' | 'BP' | 'ABYSS' | 'DUNGEON' | 'META' | 'ARTIFACT_DUNGEON_SELECTOR' | 'STORY' | 'MAP' | 'BOSS_RUSH_MENU' | 'DISTORTION' | 'TRAINING_SETUP' | { type: 'TRAINING_BATTLE', teamIds: string[], aura: Element | null, attacksEnabled: boolean, attackPower: number, attackSpeed: number } | { type: 'DISTORTION_BATTLE', stage: number, distortionBuffIds: string[], teamSlots: { charId: string; usePlayerBuild: boolean }[] } | { type: 'BOSS_RUSH_BATTLE', stage: number, teams: string[][] } | { type: 'GLITCH_BATTLE', sectorId: number, level: number, name: string, rewardGems: number, rewardGold: number } | { type: 'TRIAL_BATTLE', trialId: number, title: string, rewardGems: number, rewardGold: number, rewardEventCurrency?: number, team?: string[], isTestRun?: boolean, testId?: string };
+export type GameRoute = 'HUB' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'ROSTER' | 'GACHA' | 'ECHO_GACHA' | 'EVENT_GACHA' | 'BP' | 'ABYSS' | 'DUNGEON' | 'META' | 'ARTIFACT_DUNGEON_SELECTOR' | 'STORY' | 'MAP' | 'BOSS_RUSH_MENU' | 'DISTORTION' | 'TRAINING_SETUP' | { type: 'TRAINING_BATTLE', teamIds: string[], aura: Element | null, attacksEnabled: boolean, attackPower: number, attackSpeed: number } | { type: 'DISTORTION_BATTLE', stage: number, distortionBuffIds: string[], teamSlots: { charId: string; usePlayerBuild: boolean }[] } | { type: 'BOSS_RUSH_BATTLE', stage: number, teams: string[][] } | { type: 'GLITCH_BATTLE', sectorId: number, level: number, name: string, rewardGems: number, rewardGold: number } | { type: 'TRIAL_BATTLE', trialId: number, title: string, rewardGems: number, rewardGold: number, rewardEventCurrency?: number, team?: string[], isTestRun?: boolean, testId?: string };
 
 export type ArtifactSlot = "flower" | "plume" | "sands" | "goblet" | "circlet";
 export type StatType = "hp" | "atk" | "def" | "spd" | "critRate" | "critDamage";
@@ -189,6 +238,54 @@ export interface CharData {
   level: number;
   constellation: number;
   artifacts?: Record<ArtifactSlot, string | null>;
+  echoId?: string | null;
+}
+
+export type EchoStatType = 'hpPercent' | 'atkPercent' | 'defPercent' | 'atk' | 'critDamage';
+
+export interface EchoInstance {
+  id: string;
+  templateId: string;
+  level: number;
+  ascension: number;
+  resonance: number;
+}
+
+export interface EchoTemplate {
+  id: string;
+  name: string;
+  bannerLabel: string;
+  rarity: 'B' | 'A' | 'S';
+  image: string;
+  stats: {
+    first: { type: EchoStatType; maxValue: number };
+    second: { type: EchoStatType; maxValue: number; ascensionValues: number[] };
+  };
+  passive: {
+    name: string;
+    description: string;
+    valuesByResonance: number[];
+    secondaryValuesByResonance?: number[];
+    damageCondition?: 'always' | 'debuff' | 'aura';
+  };
+  elementalResonance?: {
+    element: Element;
+    description: string;
+    hpPercent?: number;
+    pyroDamagePercent?: number;
+    dendroDamagePercent?: number;
+  };
+  personalResonance?: {
+    characterIds: string[];
+    description: string;
+    echoHealingHpPercent?: number;
+    atkPercent?: number;
+    durationTurns?: number;
+    skillName?: string;
+    linkSkillId?: string;
+  };
+  history: string;
+  maxLevel: number;
 }
 
 export interface ConstellationInfo {
@@ -212,9 +309,15 @@ export interface StoryStage {
   description: string;
   type: 'BATTLE' | 'DIALOGUE' | 'RIDDLE';
   enemyBlueprintIds?: string[];
+  enemyName?: string;
   isBoss?: boolean;
   level: number;
-  dialogue?: { speaker: string; text: string; charId?: string }[];
+  characters?: string[];
+  target?: string;
+  outcome?: string;
+  storyFlag?: string;
+  dialogue?: StoryDialogueLine[];
+  completionDialogue?: StoryDialogueLine[];
   riddle?: { 
     question: string; 
     options: string[]; 
@@ -222,6 +325,14 @@ export interface StoryStage {
     hint: string;
   };
   reward: { gems?: number; gold?: number; exp?: number };
+}
+
+export interface StoryDialogueLine {
+  speaker: string;
+  text: string;
+  charId?: string;
+  illustration?: string;
+  kind?: 'narration' | 'illustration';
 }
 
 export interface StoryChapter {
@@ -242,6 +353,7 @@ export interface PlayerProfile {
   clearedAbyssFloor: number;
   artifacts: Artifact[];
   roster: Record<string, CharData>;
+  echoes: EchoInstance[];
   team: string[]; // Blueprint IDs of active team (legacy/current sync)
   teams: string[][]; // Array of 10 team compositions
   activeTeamIndex: number; // 0, 1, or 2
@@ -254,6 +366,7 @@ export interface PlayerProfile {
   bossRushSeason3Claimed?: boolean; // Legacy Season 3 (Update 1.3)
   bossRushSeason4Claimed?: boolean; // Rewards for Boss Rush Season 4 (Update 1.4)
   bossRushSeason5Claimed?: boolean; // Rewards for Boss Rush Season 5 (Update 1.5)
+  bossRushSeason6Claimed?: boolean;
   lunarAbyssClaimed: number[]; // floors 9-12
   lunarAbyssResetTime: number; 
   achievements: Record<string, boolean>; // id -> claimed
@@ -264,6 +377,8 @@ export interface PlayerProfile {
   gachaGuaranteed?: boolean;
   gachaPityG?: number;
   gachaPityGCMH?: number;
+  echoGachaPityS?: number;
+  echoGachaPityA?: number;
   distortionProgress?: {
     level: number;
     currentExp: number;

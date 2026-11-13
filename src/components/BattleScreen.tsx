@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Combatant, BattleState, TargetType, Skill } from '../types';
+import { Combatant, BattleState, TargetType, Skill, LioraEchoCapture, LioraEchoPayload } from '../types';
 import { Shovel, Shield, Volume2, VolumeX, Sword, Zap, Sparkles, Target, Info, Activity, LogOut, Clapperboard, Crown } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { EffectsOverlay, EffectsOverlayRef } from './EffectsOverlay';
@@ -10,7 +10,8 @@ import { HofmannitaFieldEffectOverlay, HofmannitaFieldEffectData, HofmannitaStag
 import { UnitCard } from './battle/UnitCard';
 import { UltimateCutsceneOverlay, UltimateCutsceneData, ULTIMATE_CHARACTER_CONFIGS } from './battle/UltimateCutsceneOverlay';
 import { motion, AnimatePresence } from 'motion/react';
-import { dealDamage, bloomDarkFlower, startHofmannitaTurn, advanceHofmannitaTurn, startCMHTurn, advanceCMHTurn } from '../data';
+import { dealDamage, bloomDarkFlower, startHofmannitaTurn, advanceHofmannitaTurn, startCMHTurn, advanceCMHTurn, applyLioraEcho, advanceLioraTurn, advanceRennTurn } from '../data';
+import { applyEchoActionEffects, applySelinaEchoResonance, advanceEchoEnemyTurn, advanceEchoTurn, captureEchoActionState } from '../lib/echoes';
 import { 
   playNormalAttackSound, 
   playElementalSkillSound, 
@@ -65,6 +66,10 @@ const CHARACTER_BATTLE_BURST_LEVELS: Record<string, 'skill' | 'ultimate'> = {
   selina_waltz: 'ultimate',
   asher_nature: 'skill',
   asher_heart: 'ultimate',
+  liora_shelter: 'skill',
+  liora_world: 'ultimate',
+  renn_delivery: 'skill',
+  renn_ultimate: 'ultimate',
 };
 
 export default function BattleScreen({ 
@@ -382,6 +387,69 @@ export default function BattleScreen({
     }
   }, [triggerShake]);
 
+  const addLog = React.useCallback((msg: string) => {
+    logsRef.current.push(msg);
+    if (logsRef.current.length > 25) logsRef.current.shift();
+  }, []);
+
+  const executeSkillWithLioraEcho = React.useCallback((
+    actor: Combatant,
+    skill: Skill,
+    battleState: BattleState,
+    execute: () => void,
+  ) => {
+    const liora = battleState.playerParty.find(unit => unit.id === 'liora' && unit.stats.hp > 0);
+    const worldActive = Boolean(liora && (liora.buffs.lioraWorldTurns || 0) > 0);
+    const shelterActive = Boolean(
+      liora && (actor.buffs.lioraShelterTurns || 0) > 0 && actor.buffs.lioraShelterOwnerUid === liora.uid,
+    );
+
+    if (!liora || (!worldActive && !shelterActive)) {
+      execute();
+      return;
+    }
+
+    battleState.activeSkill = skill;
+    const usesWorld = worldActive;
+    const payload: LioraEchoPayload = {
+      actorUid: actor.uid,
+      lioraUid: liora.uid,
+      ratio: usesWorld
+        ? (liora.constellation >= 6 ? 0.625 : liora.constellation >= 5 ? 0.375 : 0.25)
+        : (liora.constellation >= 6 ? 0.75 : liora.constellation >= 1 ? 0.2625 : 0.15),
+      maxHpBonusRatio: usesWorld ? 0.03 : 0.025,
+      constellation: liora.constellation,
+      damageByTarget: {},
+      healingByTarget: {},
+    };
+    const hpBefore = new Map(battleState.playerParty.map(unit => [unit.uid, unit.stats.hp]));
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const capture: LioraEchoCapture = {
+      payload,
+      schedule: () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (battleState.lioraEchoCapture !== capture) return;
+          battleState.lioraEchoCapture = undefined;
+          if (battleEndedRef.current) return;
+          applyLioraEcho(payload, battleState, addLog, addFloatText, playEffect);
+          setPlayers(current => [...current]);
+          setEnemies(current => [...current]);
+        }, 300);
+      },
+    };
+    battleState.lioraEchoCapture = capture;
+    actor.buffs.lioraLastEcho = payload;
+    execute();
+
+    battleState.playerParty.forEach(ally => {
+      const previousHp = hpBefore.get(ally.uid) ?? ally.stats.hp;
+      const healing = Math.max(0, ally.stats.hp - previousHp);
+      if (healing > 0) payload.healingByTarget[ally.uid] = healing;
+    });
+    capture.schedule();
+  }, [addLog, addFloatText, playEffect]);
+
   useEffect(() => {
     stateRef.current = { 
       ...stateRef.current,
@@ -397,11 +465,6 @@ export default function BattleScreen({
       isDistortionMode: !!isDistortionMode
     };
   }, [players, enemies, activeUnitId, addFloatText, playEffect, isAutoBattle, showExitModal, activeCutscene, isDistortionMode]);
-
-  const addLog = React.useCallback((msg: string) => {
-    logsRef.current.push(msg);
-    if (logsRef.current.length > 25) logsRef.current.shift();
-  }, []);
 
   // Game Loop
   useEffect(() => {
@@ -639,7 +702,14 @@ export default function BattleScreen({
               setAttackingUnitId(p.uid);
               setTimeout(() => setAttackingUnitId(null), 500);
 
-              skill.execute(p, targets, fakeState, addLog, stateRef.current.addFloatText, stateRef.current.playEffect);
+              const echoActionSnapshot = captureEchoActionState(newPlayers);
+              executeSkillWithLioraEcho(p, skill, fakeState, () => {
+                skill.execute(p, targets, fakeState, addLog, stateRef.current.addFloatText, stateRef.current.playEffect);
+              });
+              if (skill.name === p.buffs.echoRoseSelinaSkillName) {
+                applySelinaEchoResonance(p, newPlayers, addLog, stateRef.current.addFloatText);
+              }
+              applyEchoActionEffects(p, newPlayers, echoActionSnapshot, addLog, stateRef.current.addFloatText);
               
               if (!playSignatureSkillSound(p.id, skill.type, cutsceneSpeedMode === 'skip')) {
                 if (p.id === 'hofmannita') {
@@ -677,6 +747,7 @@ export default function BattleScreen({
 
               advanceHofmannitaTurn(p, fakeState, addLog, stateRef.current.addFloatText);
               if (p.id === 'cmh') advanceCMHTurn(p, addLog);
+              advanceRennTurn(p);
             };
 
             if (charConfig && isThirdSkill && cutsceneSpeedMode !== 'skip') {
@@ -813,6 +884,9 @@ export default function BattleScreen({
                }
             });
 
+            advanceLioraTurn(p, stateRef.current.addFloatText, addLog);
+            advanceRennTurn(p);
+            advanceEchoTurn(p);
             p.atb = 0;
             if (p.buffs.hofmannitaExtraActionPending) {
                p.buffs.hofmannitaExtraActionPending = false;
@@ -856,6 +930,7 @@ export default function BattleScreen({
               dealDamage(source, modifiedE, 2.0, "Geo", addLog, stateRef.current.addFloatText, stateRef.current.playEffect, 1, fakeState);
               
               modifiedE.atb = 0;
+              advanceEchoEnemyTurn(modifiedE);
               modifiedE.buffs.trapStacks--;
               
               if (stateRef.current.addFloatText) {
@@ -984,7 +1059,7 @@ export default function BattleScreen({
         characterBattleBurstTimeoutRef.current = null;
       }
     };
-  }, [onDefeat, onVictory, isDistortionMode, isTrainingMode, finishTraining]);
+  }, [onDefeat, onVictory, isDistortionMode, isTrainingMode, finishTraining, executeSkillWithLioraEcho]);
 
   const handleSkillSelect = (skill: Skill) => {
     if (selectedSkill?.id === skill.id) {
@@ -1038,7 +1113,30 @@ export default function BattleScreen({
         lastChecksum: 0,
         cmhActionId: `${activeUnit.uid}-${Date.now()}-${Math.random()}`,
       };
-      selectedSkill.execute(activeUnit, targets, fakeState, addLog, addFloatText, playEffect);
+      const echoActionSnapshot = captureEchoActionState(players);
+      executeSkillWithLioraEcho(activeUnit, selectedSkill, fakeState, () => {
+        selectedSkill.execute(activeUnit, targets, fakeState, addLog, addFloatText, playEffect);
+      });
+      if (selectedSkill.name === activeUnit.buffs.echoRoseSelinaSkillName) {
+        applySelinaEchoResonance(activeUnit, players, addLog, addFloatText);
+      }
+
+      if (activeUnit.buffs.rainEcho4pc && !activeUnit.isEnemy) {
+        activeUnit.buffs.rainEchoStacks = (activeUnit.buffs.rainEchoStacks || 0) + 1;
+        if (activeUnit.buffs.rainEchoStacks >= 3) {
+          activeUnit.buffs.rainEchoStacks = 0;
+          const healing = Math.floor(activeUnit.stats.maxHp * 0.12);
+          players.forEach(ally => {
+            if (ally.stats.hp <= 0) return;
+            const actualHealing = Math.min(ally.stats.maxHp - ally.stats.hp, healing);
+            if (actualHealing <= 0) return;
+            ally.stats.hp += actualHealing;
+            addFloatText(ally.uid, `+${actualHealing} ТИХИЙ ДОЖДЬ`, "text-sky-300 font-bold text-xs");
+          });
+          addLog(`${activeUnit.name} собирает три капли Тихого дождя и исцеляет союзников.`);
+        }
+      }
+      applyEchoActionEffects(activeUnit, players, echoActionSnapshot, addLog, addFloatText);
       
       // Play sound matching skill type
       if (!playSignatureSkillSound(activeUnit.id, selectedSkill.type, cutsceneSpeedMode === 'skip')) {
@@ -1070,14 +1168,14 @@ export default function BattleScreen({
       }
 
       if (selectedSkill.type !== "Attack" && selectedSkill.type !== "Skill1") {
-        if (activeUnit.buffs && activeUnit.buffs.noblesse4pc && !activeUnit.isEnemy) {
+        if (activeUnit.buffs && (activeUnit.buffs.noblesse4pc || activeUnit.buffs.guardianOath4pc) && !activeUnit.isEnemy) {
           players.forEach(p => {
             if (p.stats.hp > 0) {
               p.buffs.atk = (p.buffs.atk || 0) + Math.floor(p.stats.atk * 0.20);
-              addFloatText(p.uid, "+20% АТК (Знать)", "text-amber-300 font-bold text-xs");
+              addFloatText(p.uid, "+20% АТК", "text-amber-300 font-bold text-xs");
             }
           });
-          addLog(`${activeUnit.name} активирует эффект «Церемонии Древней Знати» (+20% АТК отряду)!`);
+          addLog(`${activeUnit.name} активирует командный эффект артефактов (+20% АТК отряду)!`);
         }
       }
 
@@ -1141,6 +1239,9 @@ export default function BattleScreen({
       }
 
       // Reset ATB and clear active state
+      advanceLioraTurn(activeUnit, addFloatText, addLog);
+      advanceRennTurn(activeUnit);
+      advanceEchoTurn(activeUnit);
       activeUnit.atb = 0;
       if (activeUnit.buffs.hofmannitaExtraActionPending) {
          activeUnit.buffs.hofmannitaExtraActionPending = false;
@@ -1190,7 +1291,7 @@ export default function BattleScreen({
     } else {
       runPlayerSkill();
     }
-  }, [selectedSkill, activeUnitId, players, enemies, addLog, addFloatText, playEffect, onSkillUse]);
+  }, [selectedSkill, activeUnitId, players, enemies, addLog, addFloatText, playEffect, onSkillUse, executeSkillWithLioraEcho]);
 
   const hasRavenInParty = players.some(p => p.id === 'raven' && p.stats.hp > 0);
 
@@ -1311,6 +1412,13 @@ export default function BattleScreen({
   const zephyrUnit = players.find(p => p.id === 'zephyr' && p.stats.hp > 0);
   const isZephyrInParty = Boolean(zephyrUnit);
   const cmhUnit = players.find(p => p.id === 'cmh' && p.stats.hp > 0);
+  const lioraUnit = players.find(p => p.id === 'liora' && p.stats.hp > 0);
+  const lioraWorldTurns = lioraUnit?.buffs.lioraWorldTurns ?? 0;
+  const lioraShelterTurns = lioraUnit
+    ? Math.max(0, ...players
+      .filter(unit => unit.buffs.lioraShelterOwnerUid === lioraUnit.uid)
+      .map(unit => unit.buffs.lioraShelterTurns ?? 0))
+    : 0;
   return (
     <div 
       className="w-full max-w-7xl h-[100dvh] md:h-[95dvh] flex flex-col bg-[#07080b] md:rounded-3xl overflow-hidden md:border border-white/10 shadow-2xl font-sans text-white/90 ring-1 ring-white/5 relative"
@@ -1377,6 +1485,8 @@ export default function BattleScreen({
           cmhFullRaveTurns={cmhUnit?.buffs.cmhFullRaveTurns ?? 0}
           cmhOverbeatTurns={cmhUnit?.buffs.cmhOverbeatTurns ?? 0}
           cmhFinalDropTurns={cmhUnit?.buffs.cmhFinalDropTurns ?? 0}
+          lioraWorldTurns={lioraWorldTurns}
+          lioraShelterTurns={lioraShelterTurns}
         />
 
         {/* Lingering Ultimate Aftermath Elemental Field Effects */}
@@ -1504,6 +1614,7 @@ export default function BattleScreen({
                   (selectedSkill.target === "Self" && p.id === activeUnitId)
                 ))}
                 hasRavenInParty={hasRavenInParty}
+                isLioraWorldActive={lioraWorldTurns > 0}
                 onSelect={handleTargetSelect}
                 onRegisterRef={registerEffectsRef}
               />

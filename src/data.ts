@@ -1,6 +1,89 @@
-import { Combatant, Skill, Element, Artifact, ArtifactSlot, StatType, BattleState, Rarity, ArtifactSet, Dungeon, ArtifactSubStat, PlayerProfile } from "./types";
+import { Combatant, Skill, Element, Artifact, ArtifactSlot, StatType, BattleState, Rarity, ArtifactSet, Dungeon, ArtifactSubStat, PlayerProfile, LioraEchoCapture, LioraEchoPayload } from "./types";
+import { hasEchoDebuffOrMark, triggerCinderEcho } from './lib/echoes';
 import { playCritSound, playVairenFlowerBloomSound, playVairenSeedAbsorbSound, playVairenGrandBloomSound, playHofmannitaDropSound } from "./lib/sound";
 import { SPLASH_IMAGES } from "./lib/images";
+
+const applyRennAddressat = (
+  renn: Combatant,
+  target: Combatant,
+  turns: number,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  log?: (msg: string) => void,
+) => {
+  target.buffs.rennAddressatTurns = turns;
+  if (renn.constellation >= 2) {
+    renn.buffs.rennRouteTurns = 2;
+    renn.buffs.rennRouteFresh = true;
+    renn.buffs.rennRouteTargetUid = target.uid;
+  }
+  if (floatText) floatText(target.uid, "✉️ АДРЕСАТ", "text-amber-200 font-black");
+  if (log) log(`${target.name} получает «Адресат» на ${turns} хода.`);
+};
+
+const consumeRennRouteBonus = (renn: Combatant, target: Combatant) => {
+  if (
+    renn.constellation < 2 ||
+    (renn.buffs.rennRouteTurns || 0) <= 0 ||
+    renn.buffs.rennRouteTargetUid !== target.uid ||
+    (target.buffs.rennAddressatTurns || 0) <= 0
+  ) return 1;
+
+  renn.buffs.rennRouteTurns = 0;
+  renn.buffs.rennRouteTargetUid = undefined;
+  return 1.2;
+};
+
+const applyRennDeliveryDebuff = (
+  renn: Combatant,
+  target: Combatant,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+) => {
+  if (renn.constellation < 4 || target.buffs.rennC4ProcUsed) return;
+  target.buffs.rennC4ProcUsed = true;
+  target.buffs.rennPhysicalResDownTurns = 2;
+  if (floatText) floatText(target.uid, "ФИЗ. RES −10%", "text-amber-200 text-xs font-bold");
+};
+
+const applyRennDeliveryEffects = (
+  renn: Combatant,
+  target: Combatant,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+) => {
+  applyRennDeliveryDebuff(renn, target, floatText);
+  if ((renn.buffs.rennExpressTurns || 0) > 0 && (target.buffs.rennAddressatTurns || 0) > 0) {
+    target.buffs.rennAddressatTurns = Math.min(3, target.buffs.rennAddressatTurns + 1);
+  }
+};
+
+const handleRennDefeat = (renn: Combatant, target: Combatant, floatText?: (targetUid: string, text: string, color: string) => void) => {
+  if (renn.constellation < 3) return;
+  if ((renn.buffs.rennExpressTurns || 0) > 0) renn.buffs.rennExpressTurns++;
+  renn.buffs.rennNextAddressPending = true;
+  if (floatText) floatText(renn.uid, "📦 МАРШРУТ ПРОДОЛЖАЕТСЯ", "text-amber-200 font-bold text-xs");
+};
+
+export const advanceRennTurn = (unit: Combatant) => {
+  if (unit.isEnemy) {
+    if ((unit.buffs.rennAddressatTurns || 0) > 0) unit.buffs.rennAddressatTurns--;
+    if ((unit.buffs.rennPhysicalResDownTurns || 0) > 0) {
+      unit.buffs.rennPhysicalResDownTurns--;
+    }
+    unit.buffs.rennC4ProcUsed = false;
+  }
+
+  if (unit.id !== "renn") return;
+  if ((unit.buffs.rennExpressTurns || 0) > 0) {
+    if (unit.buffs.rennExpressFresh) unit.buffs.rennExpressFresh = false;
+    else unit.buffs.rennExpressTurns--;
+  }
+  if ((unit.buffs.rennRouteTurns || 0) > 0) {
+    if (unit.buffs.rennRouteFresh) unit.buffs.rennRouteFresh = false;
+    else {
+      unit.buffs.rennRouteTurns--;
+      if (unit.buffs.rennRouteTurns === 0) unit.buffs.rennRouteTargetUid = undefined;
+    }
+  }
+};
 
 
 export const triggerKairenIceEcho = (s, state, ft, log, c, pl) => {
@@ -414,7 +497,137 @@ export const handleVairenBloomReaction = (
   }
 };
 
-export const dealDamage = (source: Combatant, target: Combatant, multiplier: number, element: Element, log: (msg: string) => void, floatText?: (targetUid: string, text: string, color: string) => void, playEffect?: (targetUid: string, effectType: string) => void, hits: number = 1, state?: BattleState, defIgnore: number = 0, ignoreShields: boolean = false, guaranteedCrit: boolean = false, onHit?: () => void) => {
+export const applyLioraEcho = (
+  payload: LioraEchoPayload,
+  state: BattleState,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  const liora = state.playerParty.find(unit => unit.uid === payload.lioraUid && unit.id === 'liora');
+  if (!liora || liora.stats.hp <= 0) return;
+
+  Object.entries(payload.damageByTarget).forEach(([targetUid, originalDamage]) => {
+    const target = state.enemyParty.find(unit => unit.uid === targetUid);
+    if (!target || target.stats.hp <= 0 || originalDamage <= 0) return;
+
+    const echoRatio = payload.ratio * (1 + (liora.buffs.echoRainMultiplier || 0));
+    let damage = Math.floor(originalDamage * echoRatio) + Math.floor(liora.stats.maxHp * payload.maxHpBonusRatio);
+    if (payload.constellation >= 3) damage += Math.floor(liora.stats.atk * 0.2);
+    if (target.buffs.shield && target.buffs.shield > 0) {
+      const absorbed = Math.min(target.buffs.shield, damage);
+      target.buffs.shield -= absorbed;
+      damage -= absorbed;
+    }
+
+    const actualDamage = Math.min(target.stats.hp, damage);
+    if (actualDamage <= 0) return;
+    target.stats.hp = Math.max(0, target.stats.hp - actualDamage);
+    state.damageDealt[liora.uid] = (state.damageDealt[liora.uid] || 0) + actualDamage;
+    if (floatText) floatText(target.uid, `-${actualDamage} ЭХО`, 'text-sky-300 text-sm font-bold');
+    if (playEffect) playEffect(target.uid, 'liora_echo');
+  });
+
+  Object.entries(payload.healingByTarget).forEach(([targetUid, originalHealing]) => {
+    const target = state.playerParty.find(unit => unit.uid === targetUid);
+    if (!target || target.stats.hp <= 0 || originalHealing <= 0) return;
+
+    const echoRatio = payload.ratio * (1 + (liora.buffs.echoRainMultiplier || 0));
+    const healing = Math.floor(originalHealing * echoRatio) + Math.floor(liora.stats.maxHp * payload.maxHpBonusRatio);
+    const personalEchoHealing = liora.buffs.echoRainLioraHealPercent
+      ? Math.floor(liora.stats.maxHp * liora.buffs.echoRainLioraHealPercent / 100)
+      : 0;
+    const actualHealing = Math.min(target.stats.maxHp - target.stats.hp, healing + personalEchoHealing);
+    if (actualHealing <= 0) return;
+    target.stats.hp += actualHealing;
+    if (floatText) floatText(target.uid, `+${actualHealing} ЭХО`, 'text-emerald-300 text-sm font-bold');
+    if (playEffect) playEffect(target.uid, 'liora_echo');
+  });
+
+  if (liora.constellation >= 6) {
+    liora.buffs.lioraMirrorTurns = 1;
+    liora.buffs.lioraMirrorFresh = false;
+    if (floatText) floatText(liora.uid, '☂️ ЗЕРКАЛЬНАЯ ЛИОРА', 'text-sky-200 font-bold');
+  }
+  if (playEffect) playEffect(liora.uid, 'liora_echo');
+  if (log) log(`Эхо Лиоры повторяет часть результата действия ${state.playerParty.find(unit => unit.uid === payload.actorUid)?.name ?? 'союзника'}.`);
+};
+
+export const applyLioraMirrorDamage = (
+  liora: Combatant,
+  attacker: Combatant,
+  receivedDamage: number,
+  state: BattleState,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  if (liora.stats.hp <= 0 || attacker.stats.hp <= 0 || receivedDamage <= 0) return;
+  let damage = Math.floor(receivedDamage * 0.5);
+  if (attacker.buffs.shield && attacker.buffs.shield > 0) {
+    const absorbed = Math.min(attacker.buffs.shield, damage);
+    attacker.buffs.shield -= absorbed;
+    damage -= absorbed;
+  }
+  const actualDamage = Math.min(attacker.stats.hp, damage);
+  if (actualDamage <= 0) return;
+  attacker.stats.hp = Math.max(0, attacker.stats.hp - actualDamage);
+  state.damageDealt[liora.uid] = (state.damageDealt[liora.uid] || 0) + actualDamage;
+  if (floatText) floatText(attacker.uid, `-${actualDamage} ОТРАЖЕНИЕ`, 'text-sky-200 text-sm font-bold');
+  if (playEffect) playEffect(attacker.uid, 'liora_echo');
+};
+
+const finishLioraShelter = (
+  unit: Combatant,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  log?: (msg: string) => void,
+) => {
+  if (unit.buffs.lioraShelterC2 && !unit.buffs.lioraShelterC2HealUsed && unit.stats.hp > 0) {
+    const healing = Math.floor(unit.stats.maxHp * 0.1);
+    const actualHealing = Math.min(unit.stats.maxHp - unit.stats.hp, healing);
+    unit.stats.hp += actualHealing;
+    unit.buffs.lioraShelterC2HealUsed = true;
+    if (actualHealing > 0 && floatText) floatText(unit.uid, `+${actualHealing} HP`, 'text-emerald-300 font-bold');
+    if (log) log(`Укрытие Лиоры заканчивается: ${unit.name} восстанавливает 10% макс. HP.`);
+  }
+  delete unit.buffs.lioraShelterOwnerUid;
+  delete unit.buffs.lioraShelterFresh;
+  delete unit.buffs.lioraShelterC2;
+  delete unit.buffs.lioraShelterC2HealUsed;
+};
+
+export const advanceLioraTurn = (
+  unit: Combatant,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  log?: (msg: string) => void,
+) => {
+  if ((unit.buffs.lioraShelterTurns || 0) > 0) {
+    if (unit.buffs.lioraShelterFresh) {
+      unit.buffs.lioraShelterFresh = false;
+    } else {
+      unit.buffs.lioraShelterTurns--;
+      if (unit.buffs.lioraShelterTurns === 0) finishLioraShelter(unit, floatText, log);
+    }
+  }
+
+  if (unit.id === 'liora' && (unit.buffs.lioraWorldTurns || 0) > 0) {
+    if (unit.buffs.lioraWorldFresh) {
+      unit.buffs.lioraWorldFresh = false;
+    } else {
+      unit.buffs.lioraWorldTurns--;
+      if (unit.buffs.lioraWorldTurns === 0 && floatText) floatText(unit.uid, 'Мир Лиоры рассеялся', 'text-sky-200 text-xs');
+    }
+  }
+
+  if ((unit.buffs.lioraMirrorTurns || 0) > 0) {
+    if (unit.buffs.lioraMirrorFresh) {
+      unit.buffs.lioraMirrorFresh = false;
+    } else {
+      unit.buffs.lioraMirrorTurns--;
+    }
+  }
+};
+
+export const dealDamage = (source: Combatant, target: Combatant, multiplier: number, element: Element, log: (msg: string) => void, floatText?: (targetUid: string, text: string, color: string) => void, playEffect?: (targetUid: string, effectType: string) => void, hits: number = 1, state?: BattleState, defIgnore: number = 0, ignoreShields: boolean = false, guaranteedCrit: boolean = false, onHit?: () => void, onDefeat?: () => void) => {
   const hitDelay = 200;
   const hofmannitaAtCall = state?.playerParty.find(p => p.id === "hofmannita" && p.stats.hp > 0);
   const hofmannitaMainStageAtCall = (hofmannitaAtCall?.buffs.hofmannitaMainStageTurns || 0) > 0;
@@ -434,6 +647,10 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
     setTimeout(() => {
       if (target.stats.hp <= 0 && i > 0) return; 
       const previousHp = target.stats.hp;
+      if (source.id === "renn" && target.isEnemy && source.buffs.rennNextAddressPending && target.stats.hp > 0) {
+        applyRennAddressat(source, target, 2, floatText, log);
+        source.buffs.rennNextAddressPending = false;
+      }
       
       let baseCritRate = source.stats.critRate ?? 5;
       let critChance = (baseCritRate + (source.buffs.critChance || 0)) / 100;
@@ -446,6 +663,19 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       // Maestro (Isolation Mark) & Asher Passive Logic 
       let baseCritDamage = source.stats.critDamage ?? 50;
       let bonusCritDamage = (source.buffs.critDamage || 0) + (source.buffs.critDamageBoost || 0);
+      const burningTarget = (target.buffs.echoBurningTurns || 0) > 0 || (target.buffs.burn || 0) > 0;
+      const cinderLinkOwner = source.buffs.echoCinderLinkOwnerUid
+        ? state?.playerParty.find(p => p.uid === source.buffs.echoCinderLinkOwnerUid)
+        : undefined;
+      if (burningTarget) {
+        bonusCritDamage +=
+          (source.buffs.echoCinderCritDamagePerBurningStack || 0) * (source.buffs.echoCinderStacks || 0);
+        if (cinderLinkOwner?.buffs.echoCinderPersonal) {
+          bonusCritDamage +=
+            (cinderLinkOwner.buffs.echoCinderCritDamagePerBurningStack || 0) *
+            (cinderLinkOwner.buffs.echoCinderStacks || 0);
+        }
+      }
       if (source.buffs.shatteredWinter4pc) {
          let stacks = (source.buffs.kairenShards || 0) + (source.buffs.avelinePetals || 0);
          bonusCritDamage += Math.min(40, stacks * 10);
@@ -456,6 +686,22 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       
       let actualDefIgnore = defIgnore;
       let actualDmgBoost = 1 + (source.buffs.dmgBoost || 0) / 100;
+      if (element === 'Pyro') actualDmgBoost += (source.buffs.pyroDmgBoost || 0) / 100;
+      if (element === 'Dendro') actualDmgBoost += (source.buffs.dendroDmgBoost || 0) / 100;
+      if (source.buffs.echoLastShotDamageBoost && hasEchoDebuffOrMark(target)) {
+        actualDmgBoost += source.buffs.echoLastShotDamageBoost / 100;
+      }
+      const echoPassiveCondition = source.buffs.echoPassiveDamageCondition;
+      const echoPassiveApplies =
+        echoPassiveCondition === 'always' ||
+        (echoPassiveCondition === 'debuff' && hasEchoDebuffOrMark(target)) ||
+        (echoPassiveCondition === 'aura' && Boolean(target.aura || target.buffs.burn || target.buffs.echoBurningTurns));
+      if (echoPassiveApplies) {
+        actualDmgBoost += (source.buffs.echoPassiveDamagePercent || 0) / 100;
+      }
+      if (!source.isEnemy && target.buffs.bossRushWeakTo?.includes(element)) {
+        actualDmgBoost += 0.30;
+      }
       if (sourceVipAtCall) actualDmgBoost += 0.15;
       if (source.id === "hofmannita") {
         if ((source.buffs.hofmannitaHype || 0) >= 2) actualDmgBoost += 0.10;
@@ -477,6 +723,9 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       }
       if (element === "Electro" && (target.buffs.hofmannitaBrokenRhythmTurns || 0) > 0) {
         actualDmgBoost += 0.15;
+      }
+      if (!source.isEnemy && element === "Physical" && (target.buffs.rennPhysicalResDownTurns || 0) > 0) {
+        actualDmgBoost += 0.10;
       }
 
       if (target.buffs.frostbite && target.buffs.frostbite > 0) {
@@ -558,6 +807,20 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           baseStat = Math.floor(baseStat * (1 + 0.10 * source.buffs.kernC2DefStacks));
         }
       }
+      if (source.id !== 'aveline' && source.id !== 'kern') {
+        baseStat += Math.floor(
+          source.stats.atk *
+          ((
+            (source.buffs.echoCinderAtkPerStack || 0) * (source.buffs.echoCinderStacks || 0)
+            + (cinderLinkOwner?.buffs.echoCinderPersonal
+              ? (cinderLinkOwner.buffs.echoCinderAtkPerStack || 0) * (cinderLinkOwner.buffs.echoCinderStacks || 0) * 0.5
+              : 0)
+            + (source.buffs.echoLastShotCyrusAtkPercent && target.buffs.duelMark
+              ? source.buffs.echoLastShotCyrusAtkPercent
+              : 0)
+          ) / 100)
+        );
+      }
       
       let baseDmg = multiplier === 0 ? 0 : Math.max(1, Math.floor(((baseStat * multiplier * critMult) / hits)) - (effectiveDef * 0.5));
       
@@ -621,7 +884,12 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
             target.aura = null; 
           }
           else if (combo === "Electro+Hydro") { rxnMult = 1.2; reactionMsg = "⚡Заряжен"; target.aura = "Electro"; }
-          else if (combo === "Dendro+Pyro") { rxnMult = 1.4; reactionMsg = "🔥Горение"; target.aura = null; }
+          else if (combo === "Dendro+Pyro") {
+            rxnMult = 1.4;
+            reactionMsg = "🔥Горение";
+            target.aura = null;
+            target.buffs.echoBurningTurns = 2;
+          }
           else if (combo === "Dendro+Hydro") { rxnMult = 1.4; reactionMsg = "🌱Бутонизация"; target.aura = null; }
           else if (combo === "Dendro+Electro") { rxnMult = 1.5; reactionMsg = "✨Стимуляция(x1.5)"; target.aura = "Dendro"; }
           else if (combo === "Cryo+Pyro") { rxnMult = 1.5; reactionMsg = "❄️Таяние(x1.5)"; target.aura = null; }
@@ -638,6 +906,9 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         } else if (!target.aura) {
           if (element !== "Geo") target.aura = Math.random() > 0.5 ? element : null; // 50% chance to apply aura per hit
         }
+      }
+      if (element === 'Dendro') {
+        triggerCinderEcho(source, floatText, log);
       }
 
       
@@ -761,6 +1032,11 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         dmg = Math.max(1, Math.floor(dmg * (1 - reduction)));
       }
 
+      if (target.isEnemy === false && (target.buffs.lioraShelterTurns || 0) > 0) {
+        const liora = state?.playerParty.find(p => p.uid === target.buffs.lioraShelterOwnerUid && p.id === 'liora');
+        if (liora && liora.constellation >= 2) dmg = Math.max(1, Math.floor(dmg * 0.85));
+      }
+
       if (!ignoreShields && target.buffs.shield && target.buffs.shield > 0) {
         if (target.buffs.shield >= dmg) {
           target.buffs.shield -= dmg;
@@ -772,6 +1048,23 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           target.buffs.shield = 0;
           reactionMsg += " (Щит сломан!)";
           if(playEffect) playEffect(target.uid, "shake");
+        }
+      }
+
+      let lioraC4Payload: LioraEchoPayload | undefined;
+      let lioraC4Triggered = false;
+      if (target.isEnemy === false && target.stats.hp > 0 && target.stats.hp - dmg <= 0 &&
+        (target.buffs.lioraShelterTurns || 0) > 0 && !target.buffs.lioraC4Used) {
+        const liora = state?.playerParty.find(p => p.uid === target.buffs.lioraShelterOwnerUid && p.id === 'liora');
+        const lastEcho = target.buffs.lioraLastEcho as LioraEchoPayload | undefined;
+        if (liora && liora.constellation >= 4) {
+          target.buffs.lioraC4Used = true;
+          target.buffs.lioraShelterTurns = 0;
+          lioraC4Triggered = true;
+          lioraC4Payload = lastEcho;
+          dmg = Math.max(0, target.stats.hp - 1);
+          if (floatText) floatText(target.uid, '☂️ ЛИОРА ЗАЩИЩАЕТ!', 'text-sky-200 font-black');
+          if (log) log(`Укрытие Лиоры спасает ${target.name} от смертельного удара!`);
         }
       }
 
@@ -829,7 +1122,28 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           target.stats.hp = Math.round(target.stats.hp);
         }
       }
+      if (lioraC4Triggered) {
+        target.buffs.lioraShelterC2HealUsed = true;
+        finishLioraShelter(target, floatText, log);
+        if (state && lioraC4Payload) applyLioraEcho(lioraC4Payload, state, log, floatText, playEffect);
+      }
       if (target.stats.hp > 0) onHit?.();
+
+      const actualHpDamage = Math.max(0, previousHp - target.stats.hp);
+      if (previousHp > 0 && target.stats.hp <= 0) onDefeat?.();
+      const echoCapture = state?.lioraEchoCapture;
+      if (actualHpDamage > 0 && target.isEnemy && echoCapture &&
+        !state?.isSubDmg && !state?.lioraEchoReplay && source.uid === echoCapture.payload.actorUid) {
+        echoCapture.payload.damageByTarget[target.uid] =
+          (echoCapture.payload.damageByTarget[target.uid] || 0) + actualHpDamage;
+        echoCapture.schedule();
+      }
+      if (actualHpDamage > 0 && !target.isEnemy && source.isEnemy && state && !state.isSubDmg && !state.lioraEchoReplay) {
+        const mirrorLiora = state.playerParty.find(p =>
+          p.id === 'liora' && p.constellation >= 6 && p.stats.hp > 0 && (p.buffs.lioraMirrorTurns || 0) > 0,
+        );
+        if (mirrorLiora) applyLioraMirrorDamage(mirrorLiora, source, actualHpDamage, state, floatText, playEffect);
+      }
 
       if (dmg > 0 && !source.isEnemy && state) {
         const hofmannita = state.playerParty.find(p => p.id === "hofmannita" && p.stats.hp > 0);
@@ -898,8 +1212,15 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       // Aetheric Leech (Lifesteal)
       if (source.isEnemy === false && source.buffs.aethericLeech && dmg > 0) {
         const leechHeal = Math.max(1, Math.round(dmg * 0.25));
+        const hpBeforeLeech = source.stats.hp;
         source.stats.hp = Math.min(source.stats.maxHp, source.stats.hp + leechHeal);
-        if (floatText && i === 0) floatText(source.uid, `+${leechHeal} HP (Вампиризм)`, "text-rose-400 font-bold text-xs");
+        const actualLeech = source.stats.hp - hpBeforeLeech;
+        if (floatText && i === 0) floatText(source.uid, `+${actualLeech} HP (Вампиризм)`, "text-rose-400 font-bold text-xs");
+        const capture = state?.lioraEchoCapture;
+        if (actualLeech > 0 && capture && !state?.isSubDmg && source.uid === capture.payload.actorUid) {
+          capture.payload.healingByTarget[source.uid] = (capture.payload.healingByTarget[source.uid] || 0) + actualLeech;
+          capture.schedule();
+        }
       }
 
       // Retribution Pulse (Reflect 45% DMG)
@@ -1324,6 +1645,20 @@ export const ARTIFACT_SETS: Record<string, ArtifactSet> = {
       c.stats.maxHp = c.stats.hp;
     }
   },
+  "rain_echo": {
+    id: "rain_echo",
+    name: "Эхо Тихого Дождя",
+    twoPieceBonus: "+20% HP.",
+    fourPieceBonus: "После каждого действия носитель получает 1 заряд Тихого дождя. При 3 зарядах исцеляет всех союзников на 12% от своего макс. HP.",
+    bonusEffect: (c) => {}
+  },
+  "guardian_oath": {
+    id: "guardian_oath",
+    name: "Клятва хранителя",
+    twoPieceBonus: "+15 Скорости",
+    fourPieceBonus: "После применения ультимейта носитель повышает ATK всех союзников на 20%.",
+    bonusEffect: (c) => {}
+  },
   "thorn_whisper": {
     id: "thorn_whisper",
     name: "Шёпот Терновника",
@@ -1354,7 +1689,9 @@ export const ARTIFACT_SETS: Record<string, ArtifactSet> = {
 };
 
 export const CHARACTER_PREFERENCES: Record<string, { main: string[], sub: string[], sets: string[] }> = {
-  volta: { main: ["hp", "def", "spd"], sub: ["hp", "def", "spd"], sets: ["voltage_circuit", "ashes_of_forge"] },
+  renn: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
+  liora: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["rain_echo", "coral_tide"] },
+  volta: { main: ["hp", "def", "spd"], sub: ["hp", "def", "spd"], sets: ["guardian_oath", "voltage_circuit"] },
   snezhana: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["absolute_zero", "frozen_time"] },
   zephyr: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["isolation_protocol", "echo_of_solitude"] },
   aurum: { main: ["def", "hp", "spd"], sub: ["def", "hp", "spd"], sets: ["crystal_resonance", "voltage_circuit"] },
@@ -1364,34 +1701,34 @@ export const CHARACTER_PREFERENCES: Record<string, { main: string[], sub: string
   gotka: { main: ["atk", "critDamage", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   kopro: { main: ["atk", "spd", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   selva: { main: ["atk", "spd", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
-  moyan: { main: ["hp", "def", "spd"], sub: ["hp", "def", "spd"], sets: ["voltage_circuit"] },
+  moyan: { main: ["hp", "def", "spd"], sub: ["hp", "def", "spd"], sets: ["guardian_oath", "voltage_circuit"] },
   aelita: { main: ["atk", "spd"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
-  asher: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["voltage_circuit"] },
+  asher: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["guardian_oath", "voltage_circuit"] },
   selina: { main: ["atk", "critDamage", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   neuron: { main: ["atk", "spd", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["isolation_protocol"] },
   krona: { main: ["spd", "atk", "critRate"], sub: ["spd", "atk", "critRate", "critDamage"], sets: ["gladiator"] },
   cyrus: { main: ["atk", "spd", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   raven: { main: ["atk", "spd", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   echo: { main: ["spd", "atk", "critRate"], sub: ["spd", "atk", "critRate", "critDamage"], sets: ["gladiator"] },
-  patch: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["voltage_circuit"] },
+  patch: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["guardian_oath", "voltage_circuit"] },
   claymore: { main: ["atk", "def"], sub: ["atk", "def", "critRate", "critDamage"], sets: ["gladiator"] },
   viper: { main: ["atk", "spd"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   spark: { main: ["spd", "atk", "critRate"], sub: ["spd", "atk", "critRate", "critDamage"], sets: ["gladiator"] },
-  aegis: { main: ["def", "hp", "spd"], sub: ["def", "hp", "spd"], sets: ["crystal_resonance", "voltage_circuit"] },
+  aegis: { main: ["def", "hp", "spd"], sub: ["def", "hp", "spd"], sets: ["guardian_oath", "crystal_resonance"] },
   blaze: { main: ["atk", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["ashes_of_forge"] },
   tide: { main: ["atk", "spd"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["gladiator"] },
   nova: { main: ["hp", "atk", "spd"], sub: ["hp", "atk", "spd"], sets: ["voltage_circuit"] },
   glacier: { main: ["atk", "spd", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["absolute_zero"] },
   pulse: { main: ["spd", "atk", "critRate"], sub: ["spd", "atk", "critRate", "critDamage"], sets: ["isolation_protocol"] },
-  gaia: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["voltage_circuit"] },
+  gaia: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["guardian_oath", "voltage_circuit"] },
   fenris: { main: ["atk", "spd", "critDamage", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["wild_hunt", "gladiator", "wolf_instinct"] },
-  farina: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["noblesse", "frozen_time", "shattered_winter"] },
+  farina: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["guardian_oath", "noblesse", "frozen_time"] },
   hofmannita: { main: ["atk", "critRate", "critDamage", "spd"], sub: ["atk", "critRate", "critDamage", "spd"], sets: ["gladiator", "ashes_of_forge"] },
   cmh: { main: ["atk", "critRate", "critDamage", "spd"], sub: ["atk", "critRate", "critDamage", "spd"], sets: ["ashes_of_forge", "gladiator"] },
   kairen: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["shattered_winter", "gladiator"] },
-  aveline: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["ocean_song", "voltage_circuit"] },
+  aveline: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["guardian_oath", "ocean_song"] },
   nereus: { main: ["hp", "critDamage", "critRate", "spd"], sub: ["hp", "critDamage", "critRate", "spd"], sets: ["coral_tide", "ocean_song", "voltage_circuit"] },
-  iva: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["thorn_whisper", "voltage_circuit", "ocean_song"] },
+  iva: { main: ["hp", "spd", "def"], sub: ["hp", "spd", "def"], sets: ["guardian_oath", "thorn_whisper", "voltage_circuit"] },
   kern: { main: ["def", "critDamage", "critRate", "spd"], sub: ["def", "critDamage", "critRate", "spd"], sets: ["crystal_resonance", "gladiator", "voltage_circuit"] },
   maestro: { main: ["atk", "critDamage", "critRate", "spd"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["isolation_protocol", "ashes_of_forge"] },
   kamikaze: { main: ["atk", "spd", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["ashes_of_forge"] },
@@ -1459,6 +1796,21 @@ export const scoreArtifact = (art: Artifact, charId: string): number => {
 };
 
 export const ARTIFACT_DUNGEONS: Dungeon[] = [
+  {
+    id: "domain_rain_echo",
+    name: "Святилище Тихого Дождя",
+    description: "Затерянное святилище между измерениями. Здесь добываются комплект Лиоры «Эхо Тихого Дождя» и универсальный саппорт-сет «Клятва хранителя».",
+    level: 85,
+    entryCost: 20,
+    rewardSets: ["rain_echo", "guardian_oath"],
+    enemyTeam: ["tide", "gaia", "void_prism"],
+    effectDescription: "В начале испытания союзники получают +20 Скорости.",
+    effect: (state) => {
+      state.playerParty.forEach(ally => {
+        ally.buffs.spd = (ally.buffs.spd || 0) + 20;
+      });
+    }
+  },
   {
     id: "domain_frozen_tide",
     name: "Храм Замерзшего Прилива",
@@ -1772,6 +2124,12 @@ export const applySetBonuses = (combatant: Combatant, artifacts: Artifact[]) => 
            combatant.buffs.hpBoost = (combatant.buffs.hpBoost || 0) + 20;
            combatant.stats.hp = Math.floor(combatant.stats.hp * 1.20);
            combatant.stats.maxHp = combatant.stats.hp;
+        } else if (setName === 'rain_echo') {
+           combatant.buffs.hpBoost = (combatant.buffs.hpBoost || 0) + 20;
+           combatant.stats.hp = Math.floor(combatant.stats.hp * 1.20);
+           combatant.stats.maxHp = combatant.stats.hp;
+        } else if (setName === 'guardian_oath') {
+           combatant.buffs.spd = (combatant.buffs.spd || 0) + 15;
         } else if (setName === 'thorn_whisper') {
            combatant.buffs.spd = (combatant.buffs.spd || 0) + 15;
            combatant.buffs.hpBoost = (combatant.buffs.hpBoost || 0) + 15;
@@ -1809,6 +2167,10 @@ export const applySetBonuses = (combatant: Combatant, artifacts: Artifact[]) => 
            combatant.buffs.dmgBoost = (combatant.buffs.dmgBoost || 0) + 35;
            combatant.buffs.critDamage = (combatant.buffs.critDamage || 0) + 40;
            combatant.buffs.coralTide4pc = 1;
+        } else if (setName === 'rain_echo') {
+           combatant.buffs.rainEcho4pc = 1;
+        } else if (setName === 'guardian_oath') {
+           combatant.buffs.guardianOath4pc = 1;
         } else if (setName === 'thorn_whisper') {
            combatant.buffs.atk = (combatant.buffs.atk || 0) + Math.floor(combatant.stats.atk * 0.20);
            combatant.buffs.defIgnoreBoost = (combatant.buffs.defIgnoreBoost || 0) + 0.10;
@@ -1867,6 +2229,8 @@ export const scaleStats = (baseHp: number, baseAtk: number, baseDef: number, bas
 export const charRarity: Record<string, Rarity> = {
   hofmannita: 'G',
   cmh: 'G',
+  liora: 'S',
+  renn: 'B',
   kern: 'A',
   iva: 'S',
   nereus: 'S',
@@ -1920,6 +2284,8 @@ export const getCharEmoji = (id: string): string => {
     case 'aveline': return '🌸';
     case 'kairen': return '❄️';
     case 'snezhana': return '❄️';
+    case 'liora': return '☂️';
+    case 'renn': return '✉️';
     case 'farina': return '🌨️';
     case 'volta': return '⚡';
     case 'zephyr': return '⚡';
@@ -2951,6 +3317,173 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     ]
   }),
 
+  liora: (uid, l, c, arts = []) => ({
+    id: 'liora', uid, isEnemy: false, name: 'Лиора', element: 'Hydro', color: 'bg-sky-700 text-white', level: l, constellation: c,
+    image: getCharSplash('liora') || undefined,
+    stats: scaleStats(1550, 155, 80, 48, l, c, arts), atb: 0, cooldowns: {}, buffs: {
+      lioraWorldTurns: 0,
+      lioraMirrorTurns: 0,
+    },
+    skills: [
+      {
+        id: 'liora_atk', name: 'Тихий дождь', type: 'Attack', cost: 0, target: 'SingleEnemy',
+        description: 'Лиора раскрывает зонт и направляет поток воды в противника.',
+        statsText: 'Урон: 100% ATK Hydro',
+        execute: (s, t, state, log, ft, pl) => {
+          if (pl) pl(t[0].uid, 'liora_rain');
+          dealDamage(s, t[0], 1, 'Hydro', log, ft, pl, 1, state);
+        },
+      },
+      {
+        id: 'liora_e', name: 'Останься под зонтом', type: 'Skill1', cost: 3, target: 'SingleAlly',
+        description: 'Накладывает на выбранного союзника Укрытие на 2 его хода. Первое действие за ход создаёт Эхо, повторяющее урон и лечение. Эхо усиливается созвездиями.',
+        statsText: 'Укрытие: 2 хода\nЭхо: 15% результата + 2,5% макс. HP Лиоры\nC1: 26,25% • C6: 75%',
+        execute: (s, t, state, log, ft, pl) => {
+          const ally = t[0];
+          ally.buffs.lioraShelterTurns = 2;
+          ally.buffs.lioraShelterOwnerUid = s.uid;
+          ally.buffs.lioraShelterFresh = ally.uid === s.uid;
+          ally.buffs.lioraShelterC2 = c >= 2;
+          ally.buffs.lioraShelterC2HealUsed = false;
+          ally.buffs.lioraC4Used = false;
+          if (ft) ft(ally.uid, '☂️ УКРЫТИЕ ЛИОРЫ', 'text-sky-200 font-black');
+          if (log) log(`${s.name} раскрывает зонт над ${ally.name}. Укрытие действует 2 хода.`);
+          if (pl) pl(ally.uid, 'liora_shelter');
+        },
+      },
+      {
+        id: 'liora_q', name: 'По ту сторону зонта', type: 'Skill2', cost: 5, target: 'AllAllies',
+        description: 'Создаёт Мир Лиоры на 3 её хода. Первое действие каждого союзника за ход создаёт усиленное Эхо. Эхо Мира заменяет Эхо Укрытия и усиливается созвездиями.',
+        statsText: 'Длительность: 3 хода\nЭхо: 25% результата + 3% макс. HP Лиоры\nC5: 37,5% • C6: 62,5%',
+        execute: (s, _t, state, log, ft, pl) => {
+          s.buffs.lioraWorldTurns = 3;
+          s.buffs.lioraWorldFresh = true;
+          if (ft) ft(s.uid, '☂️ МИР ЛИОРЫ', 'text-sky-100 font-black');
+          if (log) log(`${s.name} раскрывает Мир Лиоры на 3 хода!`);
+          if (pl) {
+            state.playerParty.forEach(ally => {
+              if (ally.stats.hp > 0) pl(ally.uid, 'liora_world');
+            });
+          }
+        },
+      },
+    ],
+  }),
+
+  renn: (uid, l, c, arts = []) => ({
+    id: "renn", uid, isEnemy: false, name: "Ренн", element: "Physical", color: "bg-amber-800 text-white",
+    level: l, constellation: c, image: getCharSplash("renn") || undefined,
+    stats: scaleStats(1100, 155, 75, 58, l, c, arts), atb: 0, cooldowns: {}, buffs: {
+      rennExpressTurns: 0,
+      rennRouteTurns: 0,
+      rennNextAddressPending: false,
+    },
+    skills: [
+      {
+        id: "renn_atk", name: "Курьерский удар", type: "Attack", cost: 0, target: "SingleEnemy",
+        description: "Наносит физический урон. По врагу с «Адресатом» наносит дополнительный физический урон.",
+        statsText: "Урон: 100% ATK\nДоп. урон по «Адресату»: 30% ATK",
+        execute: (s, t, state, log, ft, pl) => {
+          const target = t[0];
+          if (!target || target.stats.hp <= 0) return;
+          const hasAddress = (target.buffs.rennAddressatTurns || 0) > 0;
+          const wasPendingTarget = s.buffs.rennNextAddressPending;
+          const routeBonus = consumeRennRouteBonus(s, target);
+          if (pl) pl(target.uid, "renn_attack");
+          dealDamage(s, target, routeBonus, "Physical", log, ft, pl, 1, state, 0, false, false, undefined,
+            hasAddress || wasPendingTarget ? () => handleRennDefeat(s, target, ft) : undefined);
+          if (hasAddress) {
+            dealDamage(s, target, 0.3 * routeBonus, "Physical", log, ft, pl, 1, state, 0, false, false,
+              () => applyRennDeliveryEffects(s, target, ft),
+              () => handleRennDefeat(s, target, ft));
+          }
+        },
+      },
+      {
+        id: "renn_e", name: "Экспресс-доставка", type: "Skill1", cost: 3, target: "SingleEnemy",
+        description: "Бросает письмо в цель: наносит физический урон и накладывает «Адресат» на 2 хода. По уже отмеченному врагу снимает метку и наносит дополнительный урон. C1 может сохранить метку.",
+        statsText: "Урон: 120% ATK\nДоставка: 100% ATK\n«Адресат»: 2 хода\nСтоимость: 3",
+        execute: (s, t, state, log, ft, pl) => {
+          const target = t[0];
+          if (!target || target.stats.hp <= 0) return;
+          const hasAddress = (target.buffs.rennAddressatTurns || 0) > 0;
+          const routeBonus = consumeRennRouteBonus(s, target);
+          if (pl) {
+            pl(target.uid, "renn_delivery");
+            pl(target.uid, "renn_letter_impact");
+          }
+          dealDamage(s, target, 1.2 * routeBonus, "Physical", log, ft, pl, 1, state, 0, false, false, undefined,
+            () => handleRennDefeat(s, target, ft));
+          if (hasAddress) {
+            const keepAddress = c >= 1 && Math.random() < 0.3;
+            if (!keepAddress) target.buffs.rennAddressatTurns = 0;
+            else if (ft) ft(target.uid, "✉️ ПРИОРИТЕТНАЯ ДОСТАВКА: МЕТКА СОХРАНЕНА", "text-amber-200 font-bold text-xs");
+            if (log) log(keepAddress ? "Ренн доставляет письмо, сохраняя «Адресат»." : "Ренн доставляет письмо и снимает «Адресат».");
+            dealDamage(s, target, 1.0 * routeBonus, "Physical", log, ft, pl, 1, state, 0, false, false,
+              () => applyRennDeliveryEffects(s, target, ft),
+              () => handleRennDefeat(s, target, ft));
+          } else {
+            applyRennAddressat(s, target, 2, ft, log);
+            s.buffs.rennNextAddressPending = false;
+          }
+        },
+      },
+      {
+        id: "renn_q", name: "Доставка любой ценой", type: "Skill2", cost: 6, target: "SingleEnemy",
+        description: "Выполняет 2 быстрые атаки. По цели с «Адресатом» доставляет письмо дополнительным ударом. Затем получает «Экспресс-режим» на 2 хода (3 на C6): атаки по отмеченным целям продлевают их «Адресат» максимум до 3 ходов.",
+        statsText: "Урон: 180% ATK (2 удара)\nДоставка: 120% ATK\nЭкспресс-режим: 2 хода (3 на C6)\nСтоимость: 6",
+        execute: (s, t, state, log, ft, pl) => {
+          const target = t[0];
+          if (!target || target.stats.hp <= 0) return;
+          const hasAddress = (target.buffs.rennAddressatTurns || 0) > 0;
+          const wasPendingTarget = s.buffs.rennNextAddressPending;
+          const markedForC5 = c >= 5
+            ? state.enemyParty.filter(enemy => enemy.stats.hp > 0 && (enemy.buffs.rennAddressatTurns || 0) > 0)
+            : [];
+          const routeBonus = consumeRennRouteBonus(s, target);
+          if (pl) {
+            pl(target.uid, "renn_ultimate");
+            pl(target.uid, "renn_letter_impact");
+          }
+          dealDamage(s, target, 1.8 * routeBonus, "Physical", log, ft, pl, 2, state, 0, false, false, undefined,
+            hasAddress || wasPendingTarget ? () => handleRennDefeat(s, target, ft) : undefined);
+
+          if (hasAddress) {
+            const deliveryCount = c >= 6 ? 3 : 1;
+            if (c >= 6) target.buffs.rennAddressatTurns = 2;
+            for (let delivery = 0; delivery < deliveryCount; delivery++) {
+              dealDamage(s, target, 1.2 * routeBonus, "Physical", log, ft, pl, 1, state, 0, false, false,
+                () => {
+                  applyRennDeliveryEffects(s, target, ft);
+                  if (c >= 6) target.buffs.rennAddressatTurns = 2;
+                },
+                () => handleRennDefeat(s, target, ft));
+            }
+            if (c < 6) target.buffs.rennAddressatTurns = 0;
+          }
+
+          if (c >= 5) {
+            if (markedForC5.length >= 2) {
+              markedForC5.forEach(enemy => {
+                dealDamage(s, enemy, 0.8, "Physical", log, ft, pl, 1, state, 0, false, false, undefined,
+                  () => {
+                    applyRennDeliveryEffects(s, enemy, ft);
+                    handleRennDefeat(s, enemy, ft);
+                  });
+              });
+              if (ft) ft(s.uid, "📨 ДОСТАВКА ПО ВСЕМ АДРЕСАМ", "text-amber-200 font-black");
+            }
+          }
+
+          s.buffs.rennExpressTurns = c >= 6 ? 3 : 2;
+          s.buffs.rennExpressFresh = true;
+          if (ft) ft(s.uid, "🚚 ЭКСПРЕСС-РЕЖИМ", "text-amber-200 font-black");
+          if (log) log(`${s.name} переходит в «Экспресс-режим» на ${s.buffs.rennExpressTurns} хода.`);
+        },
+      },
+    ],
+  }),
+
   nereus: (uid, l, c, arts = []) => ({
     id: 'nereus', uid, isEnemy: false, name: 'Нереус', element: 'Hydro', color: 'bg-teal-700 text-white', level: l, constellation: c,
     image: getCharSplash('nereus') || undefined,
@@ -3807,6 +4340,16 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
       { id: "sm_e", name: "Цепи Тлеющего Угля", type: "Skill1", cost: 3, target: "SingleAlly", description: 'Связывает союзника. Селина получает 3 стака вместо 1. Крит. Урон по Горящим врагам +50%.',
         statsText: "Стаки: 3 стака/ов", execute: (s, t, state, log, ft, pl) => { 
         t[0].buffs.smolderLink = 3; 
+        state.playerParty.forEach(ally => {
+          if (ally.buffs.echoCinderLinkOwnerUid === s.uid) {
+            delete ally.buffs.echoCinderLinkOwnerUid;
+          }
+        });
+        if (s.buffs.echoCinderPersonal) {
+          t[0].buffs.echoCinderLinkOwnerUid = s.uid;
+        } else {
+          delete t[0].buffs.echoCinderLinkOwnerUid;
+        }
         if(ft) ft(t[0].uid, "🔗 ТЛЕЮЩАЯ СВЯЗЬ", "text-emerald-400 font-black");
         if(pl) pl(t[0].uid, "asher_nature");
       } },
@@ -4294,6 +4837,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         statsText: "Урон: 160% АТК\nРасход: 15% HP\nБафф: +200 АТК",
         execute: (s, t, state, log, ft, pl) => {
           const target = t[0];
+          if (pl) pl(target.uid, "kamikaze_blade");
           if (c >= 6) {
             const lostHpPercent = (s.stats.maxHp - s.stats.hp) / s.stats.maxHp;
             s.buffs.atk = (s.buffs.atk || 0) + (lostHpPercent * 10 * 10); // Simple passive logic
@@ -4318,6 +4862,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         statsText: "Урон: 300% АТК\nРасход: 25% HP",
         execute: (s, t, state, log, ft, pl) => {
           const target = t[0];
+          if (pl) pl(target.uid, "kamikaze_overload");
           const hpCost = Math.floor(s.stats.hp * 0.25);
           s.stats.hp = Math.max(1, s.stats.hp - hpCost);
           if (ft) {
@@ -4337,6 +4882,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         statsText: "Урон: 550% АТК\nРасход: 45% HP",
         execute: (s, t, state, log, ft, pl) => {
           const target = t[0];
+          if (pl) pl(target.uid, "kamikaze_ram");
           const hpCost = Math.floor(s.stats.hp * 0.45);
           s.stats.hp = Math.max(1, s.stats.hp - hpCost);
           if (ft) {
@@ -4362,6 +4908,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         description: 'Неуклюжий удар медицинской сумкой (коэфф. 0.5). Наносит совсем немного Dendro-урона.',
         statsText: "Урон: 50% АТК (множитель растёт от ЗАЩ)",
         execute: (s, t, state, log, ft, pl) => {
+          if (pl) pl(t[0].uid, "patch_bag");
           dealDamage(s, t[0], 0.5, "Dendro", log, ft, pl, 1, state);
         }
       },
@@ -4377,6 +4924,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         execute: (s, t, state, log, ft, pl) => {
           const target = t[0];
           if (target.stats.hp > 0) {
+            if (pl) pl(target.uid, "patch_first_aid");
             const healVal = 500 * (1 + l * 0.1) * (c >= 1 ? 1.3 : 1.0);
             target.stats.hp = Math.min(target.stats.maxHp, target.stats.hp + healVal);
             if (ft) ft(target.uid, `+${Math.floor(healVal)} HP`, "text-green-400 font-bold");
@@ -4395,6 +4943,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         execute: (s, t, state, log, ft, pl) => {
           const target = t[0];
           if (target.stats.hp > 0 || (c >= 6 && target.stats.hp === 0)) {
+            if (pl) pl(target.uid, "patch_emergency");
             if (target.stats.hp === 0) target.stats.hp = target.stats.maxHp * 0.1; // Revive mechanics
             const healVal = 1500 * (1 + l * 0.12) * (c >= 1 ? 1.3 : 1.0);
             target.stats.hp = Math.min(target.stats.maxHp, target.stats.hp + healVal);
@@ -4419,6 +4968,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         description: 'Физический удар киркой (коэфф. 1.0).',
         statsText: "Урон: 100% АТК", 
         execute: (s, t, state, log, ft, pl) => { 
+          if (pl) pl(t[0].uid, "miner_pick");
           dealDamage(s, t[0], 1.0, "Physical", log, ft, pl, 1, state); 
         } 
       },
@@ -4432,6 +4982,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         statsText: "Ловушка: +1 стак (+2 на C1)\nУрон взрыва: 200% АТК\nЭффект: отмена хода врага", 
         execute: (s, t, state, log, ft, pl) => { 
           const target = t[0];
+          if (pl) pl(target.uid, "miner_charge");
           target.buffs.trapStacks = (target.buffs.trapStacks || 0) + (c >= 1 ? 2 : 1);
           if (ft) ft(target.uid, "💣 ЛОВУШКА", "text-orange-500 font-black");
           if (pl) pl(target.uid, "buff");
@@ -4448,6 +4999,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         execute: (s, t, state, log, ft, pl) => { 
           t.forEach(enemy => {
             if (enemy.stats.hp > 0) {
+              if (pl) pl(enemy.uid, "miner_field");
               dealDamage(s, enemy, 0.8, "Geo", log, ft, pl, 1, state);
               setTimeout(() => {
                 enemy.buffs.trapStacks = (enemy.buffs.trapStacks || 0) + (c >= 1 ? 2 : 1);
@@ -4471,11 +5023,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     stats: scaleStats(1100, 220, 65, 45, l, c, arts), atb: 0, cooldowns: {}, buffs: {},
     skills: [
       { id: "vi_atk", name: "Змеиный укус", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Дендро урон, шанс отравить.',
-        statsText: "Урон: 100% АТК\nСтаки яда: +1 стак (+2 на C1, шанс 50%/80%)", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 1.0, "Dendro", log, ft, pl, 2, state); if(Math.random() < (c >= 1 ? 0.8 : 0.5)) t[0].buffs.poison = (t[0].buffs.poison || 0) + (c >= 1 ? 2 : 1); } },
+        statsText: "Урон: 100% АТК\nСтаки яда: +1 стак (+2 на C1, шанс 50%/80%)", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "viper_bite"); dealDamage(s, t[0], 1.0, "Dendro", log, ft, pl, 2, state); if(Math.random() < (c >= 1 ? 0.8 : 0.5)) t[0].buffs.poison = (t[0].buffs.poison || 0) + (c >= 1 ? 2 : 1); } },
       { id: "vi_e", name: "Токсичное облако", type: "Skill1", cost: 3, target: "AllEnemies", description: 'Отравивает всех врагов.',
-        statsText: "Стаки яда: +2 стака всем врагам (+4 на C1)", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { e.buffs.poison = (e.buffs.poison || 0) + (c >= 1 ? 4 : 2); if(ft) ft(e.uid, 'ЯД x4', 'text-green-400'); } }); } },
+        statsText: "Стаки яда: +2 стака всем врагам (+4 на C1)", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { if (pl) pl(e.uid, "viper_cloud"); e.buffs.poison = (e.buffs.poison || 0) + (c >= 1 ? 4 : 2); if(ft) ft(e.uid, 'ЯД x4', 'text-green-400'); } }); } },
       { id: "vi_q", name: "Пир яда", type: "Skill2", cost: 5, target: "SingleEnemy", description: 'Огромный урон, зависящий от стаков яда.',
-        statsText: "Урон: 150% АТК (+120% АТК за каждый стак яда)\nИгнор ЗАЩ (C6): 30%", execute: (s, t, state, log, ft, pl) => { const p = t[0].buffs.poison || 0; dealDamage(s, t[0], 1.5 + (p * 1.2), "Dendro", log, ft, pl, 5, state, c >= 6 ? 0.3 : 0); t[0].buffs.poison = 0; } }
+        statsText: "Урон: 150% АТК (+120% АТК за каждый стак яда)\nИгнор ЗАЩ (C6): 30%", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "viper_feast"); const p = t[0].buffs.poison || 0; dealDamage(s, t[0], 1.5 + (p * 1.2), "Dendro", log, ft, pl, 5, state, c >= 6 ? 0.3 : 0); t[0].buffs.poison = 0; } }
     ]
   }),
   spark: (uid, l, c, arts = []) => ({
@@ -4484,11 +5036,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     stats: scaleStats(950, 180, 55, 55, l, c, arts), atb: 0, cooldowns: {}, buffs: {},
     skills: [
       { id: "sp_atk", name: "Разряд", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Быстрый удар током.',
-        statsText: "Урон: 80% АТК\nПродвижение хода: 10%", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 0.8, "Electro", log, ft, pl, 1, state); s.atb = Math.min(100, s.atb + 10); } },
+        statsText: "Урон: 80% АТК\nПродвижение хода: 10%", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "spark_discharge"); dealDamage(s, t[0], 0.8, "Electro", log, ft, pl, 1, state); s.atb = Math.min(100, s.atb + 10); } },
       { id: "sp_e", name: "Перегрузка цепи", type: "Skill1", cost: 2, target: "Self", description: 'Увеличивает свою скорость.',
-        statsText: "Бафф: +20 СКОР", execute: (s, t, state, log, ft, pl) => { s.buffs.spd = (s.buffs.spd || 0) + 20; if(ft) ft(s.uid, '↑СКОРОСТЬ', 'text-yellow-400'); } },
+        statsText: "Бафф: +20 СКОР", execute: (s, t, state, log, ft, pl) => { if (pl) pl(s.uid, "spark_overload"); s.buffs.spd = (s.buffs.spd || 0) + 20; if(ft) ft(s.uid, '↑СКОРОСТЬ', 'text-yellow-400'); } },
       { id: "sp_q", name: "Короткое замыкание", type: "Skill2", cost: 4, target: "SingleEnemy", description: 'Шанс мгновенно получить ход.',
-        statsText: "Урон: 200% АТК\nПродвижение хода: ~100% (Мгновенно)", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 2.0, "Electro", log, ft, pl, 3, state); if(Math.random() < 0.4) s.atb = 99; } }
+        statsText: "Урон: 200% АТК\nПродвижение хода: ~100% (Мгновенно)", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "spark_short"); dealDamage(s, t[0], 2.0, "Electro", log, ft, pl, 3, state); if(Math.random() < 0.4) s.atb = 99; } }
     ]
   }),
   aegis: (uid, l, c, arts = []) => ({
@@ -4528,11 +5080,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     stats: scaleStats(1150, 240, 65, 42, l, c, arts), atb: 0, cooldowns: {}, buffs: { critStacks: 0 },
     skills: [
       { id: "bl_atk", name: "Огненный взмах", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Пиро урон, шанс поджечь.',
-        statsText: "Урон: 110% АТК", execute: (s, t, state, log, ft, pl) => { if (c >= 1) s.buffs.critStacks = (s.buffs.critStacks || 0) + 1; dealDamage(s, t[0], 1.1, "Pyro", log, ft, pl, 2, state); if(Math.random() < 0.3) t[0].buffs.burn = (t[0].buffs.burn || 0) + 1; } },
+        statsText: "Урон: 110% АТК", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "blaze_swing"); if (c >= 1) s.buffs.critStacks = (s.buffs.critStacks || 0) + 1; dealDamage(s, t[0], 1.1, "Pyro", log, ft, pl, 2, state); if(Math.random() < 0.3) t[0].buffs.burn = (t[0].buffs.burn || 0) + 1; } },
       { id: "bl_e", name: "Инферно", type: "Skill1", cost: 3, target: "AllEnemies", description: 'AoE Пиро урон, поджигает врагов.',
-        statsText: "Урон: 80% АТК", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { dealDamage(s, e, 0.8, "Pyro", log, ft, pl, 3, state); e.buffs.burn = (e.buffs.burn || 0) + 1; } }); } },
+        statsText: "Урон: 80% АТК", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { if (pl) pl(e.uid, "blaze_inferno"); dealDamage(s, e, 0.8, "Pyro", log, ft, pl, 3, state); e.buffs.burn = (e.buffs.burn || 0) + 1; } }); } },
       { id: "bl_q", name: "Новая звезда", type: "Skill2", cost: 6, target: "AllEnemies", description: 'Огромный взрыв Пиро энергии.',
-        statsText: "Урон: 300% АТК / 600% АТК", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { let mult = 3.0; if (c >= 6 && e.stats.hp < e.stats.maxHp * 0.5) mult *= 2.0; dealDamage(s, e, mult, "Pyro", log, ft, pl, 1, state); } }); } }
+        statsText: "Урон: 300% АТК / 600% АТК", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { if (pl) pl(e.uid, "blaze_nova"); let mult = 3.0; if (c >= 6 && e.stats.hp < e.stats.maxHp * 0.5) mult *= 2.0; dealDamage(s, e, mult, "Pyro", log, ft, pl, 1, state); } }); } }
     ]
   }),
   tide: (uid, l, c, arts = []) => ({
@@ -4541,11 +5093,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     stats: scaleStats(1250, 160, 80, 38, l, c, arts), atb: 0, cooldowns: {}, buffs: {},
     skills: [
       { id: "ti_atk", name: "Струя воды", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Гидро урон.',
-        statsText: "Урон: 100% АТК", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 1.0, "Hydro", log, ft, pl, 3, state); } },
+        statsText: "Урон: 100% АТК", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "tide_stream"); dealDamage(s, t[0], 1.0, "Hydro", log, ft, pl, 3, state); } },
       { id: "ti_e", name: "Восстановление", type: "Skill1", cost: 3, target: "SingleAlly", description: 'Сильное лечение и бафф.',
-        statsText: "Лечение: 300% АТК\nПродвижение хода: 10%", execute: (s, t, state, log, ft, pl) => { const heal = Math.round(s.stats.atk * 3); t[0].stats.hp = Math.min(t[0].stats.maxHp, t[0].stats.hp + heal); t[0].buffs.atk = (t[0].buffs.atk || 0) + 30; if (c >= 1) t[0].atb = Math.min(100, t[0].atb + 10); if(ft) ft(t[0].uid, `+${Math.floor(heal)}`, 'text-green-400'); } },
+        statsText: "Лечение: 300% АТК\nПродвижение хода: 10%", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "tide_recovery"); const heal = Math.round(s.stats.atk * 3); t[0].stats.hp = Math.min(t[0].stats.maxHp, t[0].stats.hp + heal); t[0].buffs.atk = (t[0].buffs.atk || 0) + 30; if (c >= 1) t[0].atb = Math.min(100, t[0].atb + 10); if(ft) ft(t[0].uid, `+${Math.floor(heal)}`, 'text-green-400'); } },
       { id: "ti_q", name: "Океанская молитва", type: "Skill2", cost: 6, target: "AllAllies", description: 'Лечит весь отряд и дает регенерацию.',
-        statsText: "Лечение: 200% АТК\nПродвижение хода: 10%\nБафф: +30 Сопротивление", execute: (s, t, state, log, ft, pl) => { t.forEach(a => { const heal = Math.round(s.stats.atk * 2); a.stats.hp = Math.min(a.stats.maxHp, a.stats.hp + heal); a.buffs.regen = (a.buffs.regen || 0) + 3; if (c >= 1) a.atb = Math.min(100, a.atb + 10); if(ft) ft(a.uid, 'РЕГЕН', 'text-cyan-300'); }); if (c >= 6) { s.buffs.res = (s.buffs.res || 0) + 30; if(ft) ft(s.uid, 'C6: OCEAN', 'text-blue-300'); } } }
+        statsText: "Лечение: 200% АТК\nПродвижение хода: 10%\nБафф: +30 Сопротивление", execute: (s, t, state, log, ft, pl) => { t.forEach(a => { if (pl) pl(a.uid, "tide_prayer"); const heal = Math.round(s.stats.atk * 2); a.stats.hp = Math.min(a.stats.maxHp, a.stats.hp + heal); a.buffs.regen = (a.buffs.regen || 0) + 3; if (c >= 1) a.atb = Math.min(100, a.atb + 10); if(ft) ft(a.uid, 'РЕГЕН', 'text-cyan-300'); }); if (c >= 6) { s.buffs.res = (s.buffs.res || 0) + 30; if(ft) ft(s.uid, 'C6: OCEAN', 'text-blue-300'); } } }
     ]
   }),
   nova: (uid, l, c, arts = []) => ({
@@ -4554,11 +5106,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     stats: scaleStats(1000, 300, 40, 48, l, c, arts), atb: 0, cooldowns: {}, buffs: {},
     skills: [
       { id: "no_atk", name: "Сокрушение", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Массивный физ урон.',
-        statsText: "Урон: 130% АТК\nЛечение: 8% HP (на C1)", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 1.3, "Physical", log, ft, pl, 1, state); if (c >= 1) { s.stats.hp = Math.min(s.stats.maxHp, Math.round(s.stats.hp + s.stats.maxHp * 0.08)); if(ft) ft(s.uid, 'C1: REGEN', 'text-green-400'); } } },
+        statsText: "Урон: 130% АТК\nЛечение: 8% HP (на C1)", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "nova_crush"); dealDamage(s, t[0], 1.3, "Physical", log, ft, pl, 1, state); if (c >= 1) { s.stats.hp = Math.min(s.stats.maxHp, Math.round(s.stats.hp + s.stats.maxHp * 0.08)); if(ft) ft(s.uid, 'C1: REGEN', 'text-green-400'); } } },
       { id: "no_e", name: "Боевой азарт", type: "Skill1", cost: 2, target: "Self", description: 'Тратит HP для баффа атаки.',
-        statsText: "Расход: 20% HP\nБафф: +100 АТК, +30 СКОР", execute: (s, t, state, log, ft, pl) => { const cost = Math.round(s.stats.hp * 0.2); s.stats.hp = Math.max(1, s.stats.hp - cost); s.buffs.atk = (s.buffs.atk || 0) + 100; if (c >= 2) s.buffs.spd = (s.buffs.spd || 0) + 30; if(ft) ft(s.uid, 'ЯРОСТЬ', 'text-red-600'); } },
+        statsText: "Расход: 20% HP\nБафф: +100 АТК, +30 СКОР", execute: (s, t, state, log, ft, pl) => { if (pl) pl(s.uid, "nova_fervor"); const cost = Math.round(s.stats.hp * 0.2); s.stats.hp = Math.max(1, s.stats.hp - cost); s.buffs.atk = (s.buffs.atk || 0) + 100; if (c >= 2) s.buffs.spd = (s.buffs.spd || 0) + 30; if(ft) ft(s.uid, 'ЯРОСТЬ', 'text-red-600'); } },
       { id: "no_q", name: "Удар сверхновой", type: "Skill2", cost: 5, target: "SingleEnemy", description: 'Ультимативный физический удар.',
-        statsText: "Урон: 450% АТК (доп. +50% игнор. ЗАЩ на C6)", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 4.5, "Physical", log, ft, pl, 1, state, c >= 6 ? 0.5 : 0); } }
+        statsText: "Урон: 450% АТК (доп. +50% игнор. ЗАЩ на C6)", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "nova_supernova"); dealDamage(s, t[0], 4.5, "Physical", log, ft, pl, 1, state, c >= 6 ? 0.5 : 0); } }
     ]
   }),
   glacier: (uid, l, c, arts = []) => ({
@@ -4567,11 +5119,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
     stats: scaleStats(1100, 200, 75, 40, l, c, arts), atb: 0, cooldowns: {}, buffs: {},
     skills: [
       { id: "gl_atk", name: "Осколок льда", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Крио урон.',
-        statsText: "Урон: 100% АТК (множитель растёт от ЗАЩ)", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 1.1, "Cryo", log, ft, pl, 2, state); } },
+        statsText: "Урон: 100% АТК (множитель растёт от ЗАЩ)", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "glacier_shard"); dealDamage(s, t[0], 1.1, "Cryo", log, ft, pl, 2, state); } },
       { id: "gl_e", name: "Обморожение", type: "Skill1", cost: 3, target: "SingleEnemy", description: 'Замораживает врага (пропуск хода).',
-        statsText: "Урон: 150% АТК (множитель растёт от ЗАЩ)", execute: (s, t, state, log, ft, pl) => { dealDamage(s, t[0], 1.5, "Cryo", log, ft, pl, 1, state); t[0].buffs.frozen = 1; t[0].atb = 0; if(ft) ft(t[0].uid, 'ЗАМОРОЗКА', 'text-cyan-400'); } },
+        statsText: "Урон: 150% АТК (множитель растёт от ЗАЩ)", execute: (s, t, state, log, ft, pl) => { if (pl) pl(t[0].uid, "glacier_frostbite"); dealDamage(s, t[0], 1.5, "Cryo", log, ft, pl, 1, state); t[0].buffs.frozen = 1; t[0].atb = 0; if(ft) ft(t[0].uid, 'ЗАМОРОЗКА', 'text-cyan-400'); } },
       { id: "gl_q", name: "Ледниковый период", type: "Skill2", cost: 6, target: "AllEnemies", description: 'AoE Крио урон, шанс заморозить всех.',
-        statsText: "Урон: 200% АТК (множитель растёт от ЗАЩ)\nШанс заморозить: 30%", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { let mult = 2.0; if (c >= 6 && e.aura === "Cryo") mult = 3.0; dealDamage(s, e, mult, "Cryo", log, ft, pl, 4, state); if(Math.random() < 0.3) e.buffs.frozen = 1; } }); } }
+        statsText: "Урон: 200% АТК (множитель растёт от ЗАЩ)\nШанс заморозить: 30%", execute: (s, t, state, log, ft, pl) => { t.forEach(e => { if(e.stats.hp > 0) { if (pl) pl(e.uid, "glacier_age"); let mult = 2.0; if (c >= 6 && e.aura === "Cryo") mult = 3.0; dealDamage(s, e, mult, "Cryo", log, ft, pl, 4, state); if(Math.random() < 0.3) e.buffs.frozen = 1; } }); } }
     ]
   }),
   pulse: (uid, l, c, arts = []) => ({
@@ -5301,8 +5853,9 @@ export const generateAbyssWaves = (floorId: number, level: number): Combatant[][
 
 import { StoryChapter } from "./types";
 import { CHAPTER_1 } from "./data/chapter1";
+import { CHAPTER_2 } from "./data/chapter2";
 
-export const STORY_CHAPTERS: StoryChapter[] = [CHAPTER_1];
+export const STORY_CHAPTERS: StoryChapter[] = [CHAPTER_1, CHAPTER_2];
 
 
 export const createGlitchSectorEnemy = (sectorId: number): Combatant => {
@@ -5530,11 +6083,11 @@ export const generateBossRushWave = (stage: number): Combatant[] => {
     wave.push(createBasicEnemy(84, 'spark'));
     wave.push(createBasicEnemy(84, 'pulse'));
   } else if (stage === 1) {
-    // Stage 1: Designed for Ineffa + Zephyr + Aurum + Rix (Overload / Prism Resonators)
+    // Adds reinforce the Cryo boss but do not change its elemental weaknesses.
     wave.push(createBasicEnemy(88, 'pulse'));
     wave.push(createBasicEnemy(88, 'spark'));
   } else if (stage === 2) {
-    // Stage 2: Frost adds reinforce the ice-tide boss.
+    // Final-stage adds pressure the team while the boss remains weak to Hydro and Cryo.
     wave.push(createBasicEnemy(94, 'tide'));
     wave.push(createBasicEnemy(94, 'glacier'));
   }
@@ -5543,14 +6096,39 @@ export const generateBossRushWave = (stage: number): Combatant[] => {
 };
 
 export const createBossRushEnemy = (stage: number): Combatant => {
+  const createSkill = (
+    id: string,
+    name: string,
+    type: Skill["type"],
+    cost: number,
+    target: Skill["target"],
+    multiplier: number,
+    element: Element
+  ): Skill => ({
+    id,
+    name,
+    type,
+    cost,
+    target,
+    description: `Наносит ${element} урон (${Math.round(multiplier * 100)}% АТК).`,
+    statsText: `Урон: ${Math.round(multiplier * 100)}% АТК`,
+    execute: (source, targets, state, log, addFloatText, playEffect) => {
+      targets.filter(enemy => enemy.stats.hp > 0).forEach(enemy => {
+        dealDamage(source, enemy, multiplier, element, log, addFloatText, playEffect, 1, state);
+      });
+    }
+  });
+
   const configs = [
     {
-      id: "boss_reactor_titan",
-      name: "«РЕАКТОРНЫЙ ТИТАН»",
-      element: "Pyro" as Element,
-      color: "bg-amber-950 border-amber-500",
+      id: "boss_six_covenant",
+      name: "«СТРАЖ ПОСЛЕДНЕЙ КЛЯТВЫ»",
+      element: "Geo" as Element,
+      aura: undefined,
+      weakTo: ["Physical", "Electro"] as Element[],
+      color: "bg-slate-950 border-slate-400",
       level: 88,
-      hp: 720000,
+      hp: 820000,
       atk: 1320,
       def: 620,
       spd: 106,
@@ -5558,295 +6136,71 @@ export const createBossRushEnemy = (stage: number): Combatant => {
       critDamage: 52,
       image: getCharSplash('boss_colossus') || undefined,
       skills: [
-        {
-          id: "br_reactor_pulse",
-          name: "Импульс реактора",
-          type: "Attack" as const,
-          cost: 0,
-          target: "SingleEnemy" as const,
-          description: 'Наносит Пиро урон (1.1x). Если у Вольты накоплен заряд или активен Проводящий контур, разряд замыкается на реакторе: босс теряет 55 000 HP и 10 ATB.',
-          statsText: "Урон: 110% АТК\nКонтрразряд Вольты",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            const volta = state.playerParty.find(hero => hero.id === 'volta' && hero.stats.hp > 0);
-            if (volta && ((volta.buffs.voltage || 0) > 0 || (volta.buffs.conductionCircuit || 0) > 0)) {
-              const recoil = 55000;
-              s.stats.hp = Math.max(1, s.stats.hp - recoil);
-              s.atb = Math.max(0, s.atb - 10);
-              if (ft) ft(s.uid, `КОНТРРАЗРЯД: -${recoil}`, "text-cyan-300 font-black");
-              if (log) log(`Вольтаж Вольты замыкает импульс Реакторного Титана и наносит ему ${recoil} урона!`);
-            } else {
-              dealDamage(s, t[0], 1.1, "Pyro", log, ft, pl, 2, state);
-            }
-          }
-        },
-        {
-          id: "br_reactor_overload",
-          name: "Перегрузка контура",
-          type: "Skill1" as const,
-          cost: 3,
-          target: "AllEnemies" as const,
-          description: 'Наносит Пиро урон (1.3x). Проводящий контур Вольты поглощает перегрузку: босс теряет 85 000 HP, а отряд восстанавливает 5% HP.',
-          statsText: "Урон: 130% АТК\nКонтрразряд: -85 000 HP",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            if (pl) pl(s.uid, "Pyro");
-            const volta = state.playerParty.find(hero => hero.id === 'volta' && hero.stats.hp > 0);
-            if (volta && (volta.buffs.conductionCircuit || 0) > 0) {
-              const recoil = 85000;
-              s.stats.hp = Math.max(1, s.stats.hp - recoil);
-              state.playerParty.forEach(hero => {
-                if (hero.stats.hp > 0) hero.stats.hp = Math.min(hero.stats.maxHp, hero.stats.hp + Math.floor(hero.stats.maxHp * 0.05));
-              });
-              if (ft) ft(s.uid, `КОНТУР ЗАМКНУТ: -${recoil}`, "text-cyan-300 font-black");
-              if (log) log(`Проводящий контур Вольты отводит перегрузку в Реакторный Титан: ${recoil} урона и лечение отряда!`);
-              return;
-            }
-            t.forEach(enemy => {
-              if (enemy.stats.hp > 0) dealDamage(s, enemy, 1.3, "Pyro", log, ft, pl, 2, state);
-            });
-          }
-        },
-        {
-          id: "br_reactor_cataclysm",
-          name: "Критический разряд",
-          type: "Skill2" as const,
-          cost: 5,
-          target: "AllEnemies" as const,
-          description: 'Смертоносный Пиро взрыв (2.8x). Если Вольта накопила 6 зарядов, её разрядка перехватывает взрыв: босс получает 180 000 урона и теряет весь ATB.',
-          statsText: "Урон: 280% АТК\nКонтрразряд при 6 Вольтаже",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            const volta = state.playerParty.find(hero => hero.id === 'volta' && hero.stats.hp > 0);
-            if (volta && (volta.buffs.voltage || 0) >= 6) {
-              const recoil = 180000;
-              s.stats.hp = Math.max(1, s.stats.hp - recoil);
-              s.atb = 0;
-              if (ft) ft(s.uid, `РАЗРЯД ВОЛЬТАЖА: -${recoil}`, "text-cyan-300 font-black");
-              if (log) log(`Вольта перехватывает Критический разряд и поражает реактор на ${recoil} урона!`);
-              return;
-            }
-            if (pl) pl(s.uid, "ultimate_aoe");
-            t.forEach(enemy => {
-              if (enemy.stats.hp > 0) dealDamage(s, enemy, 2.8, "Pyro", log, ft, pl, 3, state);
-            });
-          }
-        }
+        createSkill("br6_covenant_strike", "Удар клятвы", "Attack", 0, "SingleEnemy", 1.25, "Physical"),
+        createSkill("br6_covenant_quake", "Трещина бастиона", "Skill1", 3, "AllEnemies", 1.5, "Geo"),
+        createSkill("br6_covenant_judgment", "Последний приговор", "Skill2", 5, "AllEnemies", 2.7, "Physical")
       ]
     },
     {
-      id: "boss_prism_colossus",
-      name: "«ПРИЗМАТИЧЕСКИЙ ТИТАН»",
-      element: "Pyro" as Element,
-      color: "bg-amber-950 border-amber-500",
-      level: 92,
-      hp: 880000,
-      atk: 1400,
-      def: 800,
+      id: "boss_six_briar_eater",
+      name: "«ПОЖИРАТЕЛЬ АЛОГОГО САДА»",
+      element: "Cryo" as Element,
+      aura: "Pyro" as Element,
+      weakTo: ["Pyro", "Dendro"] as Element[],
+      color: "bg-rose-950 border-rose-500",
+      level: 93,
+      hp: 1080000,
+      atk: 1450,
+      def: 720,
       spd: 100,
       critRate: 20,
-      critDamage: 50,
+      critDamage: 52,
       image: getCharSplash('boss_void_prism') || undefined,
       skills: [
-        {
-          id: "br_prism_strike",
-          name: "Осколочный Выстрел",
-          type: "Attack" as const,
-          cost: 0,
-          target: "SingleEnemy" as const,
-          description: 'Наносит Пиро урон (1.2x). Щит Аурума отражает выстрел и усиливает отряд отражением.',
-          statsText: "Урон: 120% АТК\nОтражение щитом",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            const hasGeoShield = (t[0].buffs.shield || 0) > 0;
-            if (hasGeoShield) {
-              const reflectedDmg = 65000;
-              s.stats.hp = Math.max(1, s.stats.hp - reflectedDmg);
-              if (ft) ft(t[0].uid, "ЗОЛОТАЯ ЭГИДА: ОТРАЖЕНИЕ!", "text-yellow-400 font-black");
-              if (ft) ft(s.uid, `ОТРАЖЕНО: -${reflectedDmg}`, "text-rose-400 font-bold");
-              if (log) log(`Золотой щит Аурума отражает удар Титана обратно на ${reflectedDmg} урона!`);
-              if (state && state.playerParty) {
-                state.playerParty.forEach(p => p.buffs.reflectionDmgBonus = (p.buffs.reflectionDmgBonus || 0) + 0.15);
-              }
-            } else {
-              dealDamage(s, t[0], 1.2, "Pyro", log, ft, pl, 2, state);
-            }
-          }
-        },
-        {
-          id: "br_prism_tectonic",
-          name: "Призматический Разлом",
-          type: "Skill1" as const,
-          cost: 3,
-          target: "AllEnemies" as const,
-          description: 'AoE Пиро-удар (1.4x). Резонанс Инеффы, Зефира, Аурума и Рикса раскалывает зеркало: 120 000 урона боссу и -40% защиты.',
-          statsText: "Урон: 140% АТК",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            if (pl) pl(s.uid, "Pyro");
-            const teamIds = new Set(state.playerParty.filter(hero => hero.stats.hp > 0).map(hero => hero.id));
-            const hasReflectionSynergy = ['ineffa', 'zephyr', 'aurum', 'rix'].every(id => teamIds.has(id));
-            if (hasReflectionSynergy) {
-              const shatterDmg = 120000;
-              s.stats.hp = Math.max(1, s.stats.hp - shatterDmg);
-              s.stats.def = Math.floor(s.stats.def * 0.6);
-              if (ft) ft(s.uid, `РАСКОЛ ЗЕРКАЛА: -${shatterDmg}`, "text-rose-400 font-black");
-              if (ft) ft(s.uid, "↓ ЗАЩИТА -40%", "text-amber-300 font-bold text-xs");
-              if (log) log(`Полный резонанс Инеффы, Зефира, Аурума и Рикса разбивает призму Титана на ${shatterDmg} урона!`);
-              return;
-            }
-            t.forEach(enemy => {
-              if (enemy.stats.hp > 0) dealDamage(s, enemy, 1.4, "Pyro", log, ft, pl, 2, state);
-            });
-          }
-        },
-        {
-          id: "br_prism_supernova",
-          name: "Обсидиановая Сверхновая",
-          type: "Skill2" as const,
-          cost: 6,
-          target: "AllEnemies" as const,
-          description: 'Катастрофический огненный взрыв (2.9x). Полный отряд Инеффы, Зефира, Аурума и Рикса обращает сверхновую против босса: 200 000 урона и сброс ATB.',
-          statsText: "Урон: 290% АТК",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            const teamIds = new Set(state.playerParty.filter(hero => hero.stats.hp > 0).map(hero => hero.id));
-            const hasFullTeamSynergy = ['ineffa', 'zephyr', 'aurum', 'rix'].every(id => teamIds.has(id));
-            if (hasFullTeamSynergy) {
-              const novaReflect = 200000;
-              s.stats.hp = Math.max(1, s.stats.hp - novaReflect);
-              s.atb = 0;
-              if (ft) ft(s.uid, `ЗЕРКАЛЬНЫЙ РЕЗОНАНС: -${novaReflect}`, "text-yellow-300 font-black");
-              if (log) log(`Полный резонанс Инеффы, Зефира, Аурума и Рикса обращает Сверхновую против босса на ${novaReflect} урона!`);
-              return;
-            }
-            if (pl) pl(s.uid, "ultimate_aoe");
-            t.forEach(enemy => {
-              if (enemy.stats.hp > 0) dealDamage(s, enemy, 2.9, "Pyro", log, ft, pl, 3, state);
-            });
-          }
-        }
+        createSkill("br6_briar_strike", "Ледяной шип", "Attack", 0, "SingleEnemy", 1.3, "Cryo"),
+        createSkill("br6_briar_bloom", "Обмороженный цветок", "Skill1", 3, "AllEnemies", 1.55, "Cryo"),
+        createSkill("br6_briar_blizzard", "Метель увядания", "Skill2", 6, "AllEnemies", 2.9, "Cryo")
       ]
     },
     {
-      id: "boss_frost_tide_lord",
-      name: "«ВЛАДЫКА ЛЕДЯНОГО ПРИЛИВА»",
-      element: "Cryo" as Element,
+      id: "boss_six_tide_watcher",
+      name: "«НАБЛЮДАТЕЛЬ БЕЗДОННОГО ПРИЛИВА»",
+      element: "Electro" as Element,
+      aura: "Electro" as Element,
+      weakTo: ["Hydro", "Cryo"] as Element[],
       color: "bg-cyan-950 border-cyan-500",
       level: 98,
-      hp: 1250000,
-      atk: 1650,
-      def: 600,
+      hp: 1320000,
+      atk: 1620,
+      def: 640,
       spd: 105,
       critRate: 20,
       critDamage: 55,
       image: getCharSplash('boss_frost_giant') || undefined,
       skills: [
-        {
-          id: "br_frost_tide_lash",
-          name: "Ледяной хлыст",
-          type: "Attack" as const,
-          cost: 0,
-          target: "SingleEnemy" as const,
-          description: 'Наносит Крио урон (1.4x). Отряд Кайрена, Нереуса и Авелин с Фариной или Снежаной вызывает ледяной откат: босс теряет 80 000 HP, а отряд восстанавливает 10% HP.',
-          statsText: "Урон: 140% АТК\nОткат ледяного прилива",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            const teamIds = new Set(state.playerParty.filter(hero => hero.stats.hp > 0).map(hero => hero.id));
-            const hasTideTeam = ['kairen', 'nereus', 'aveline'].every(id => teamIds.has(id)) &&
-              (teamIds.has('farina') || teamIds.has('snezhana'));
-            if (hasTideTeam) {
-              const recoil = 80000;
-              s.stats.hp = Math.max(1, s.stats.hp - recoil);
-              if (ft) ft(s.uid, `ЛЕДЯНОЙ ОТКАТ: -${recoil}`, "text-cyan-300 font-black");
-              if (log) log(`Кайрен и Нереус замораживают прилив, а Авелин с поддержкой Фарины или Снежаны наносят боссу ${recoil} урона!`);
-              state.playerParty.forEach(hero => {
-                if (hero.stats.hp > 0) {
-                  const heal = Math.floor(hero.stats.maxHp * 0.10);
-                  hero.stats.hp = Math.min(hero.stats.maxHp, hero.stats.hp + heal);
-                  if (ft) ft(hero.uid, `+${heal} HP`, "text-cyan-300 text-xs");
-                }
-              });
-            } else {
-              dealDamage(s, t[0], 1.4, "Cryo", log, ft, pl, 2, state);
-            }
-          }
-        },
-        {
-          id: "br_frost_tide_surge",
-          name: "Ледяной прилив",
-          type: "Skill1" as const,
-          cost: 3,
-          target: "AllEnemies" as const,
-          description: 'AoE Крио волна (1.5x). Водный резонанс Нереуса и Авелин сдерживает волну, а Кайрен и Фарина или Снежана наносят боссу 140 000 урона.',
-          statsText: "Урон: 150% АТК\nКонтрприлив: -140 000 HP",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            if (pl) pl(s.uid, "Cryo");
-            const teamIds = new Set(state.playerParty.filter(hero => hero.stats.hp > 0).map(hero => hero.id));
-            const hasTideTeam = ['kairen', 'nereus', 'aveline'].every(id => teamIds.has(id)) &&
-              (teamIds.has('farina') || teamIds.has('snezhana'));
-            if (hasTideTeam) {
-              const chainDmg = 140000;
-              s.stats.hp = Math.max(1, s.stats.hp - chainDmg);
-              if (ft) ft(s.uid, `КРИО-ПРИЛИВ: -${chainDmg}`, "text-cyan-300 font-black");
-              if (log) log(`Команда Кайрена, Нереуса и Авелин обращает ледяную волну против босса: ${chainDmg} урона!`);
-              return;
-            }
-            t.forEach(enemy => {
-              if (enemy.stats.hp > 0) dealDamage(s, enemy, 1.5, "Cryo", log, ft, pl, 2, state);
-            });
-          }
-        },
-        {
-          id: "br_frost_tide_collapse",
-          name: "Коллапс ледяного моря",
-          type: "Skill2" as const,
-          cost: 6,
-          target: "AllEnemies" as const,
-          description: 'Смертоносный ледяной вихрь (3.2x). Полный рекомендуемый отряд разрушает его связанной комбинацией: 220 000 урона боссу, сброс его ATB и лечение союзников.',
-          statsText: "Урон: 320% АТК",
-          execute: (s: Combatant, t: Combatant[], state: BattleState, log: (m: string) => void, ft?: any, pl?: any) => {
-            const teamIds = new Set(state.playerParty.filter(hero => hero.stats.hp > 0).map(hero => hero.id));
-            const hasTideTeam = ['kairen', 'nereus', 'aveline'].every(id => teamIds.has(id)) &&
-              (teamIds.has('farina') || teamIds.has('snezhana'));
-            if (hasTideTeam) {
-              const maelstromShatter = 220000;
-              s.stats.hp = Math.max(1, s.stats.hp - maelstromShatter);
-              s.atb = 0;
-              if (ft) ft(s.uid, `СВЯЗАННЫЙ ЛЕДЯНОЙ УДАР: -${maelstromShatter}`, "text-cyan-300 font-black");
-              if (log) log(`Отряд Кайрена, Нереуса и Авелин разрушает ледяной вихрь на ${maelstromShatter} урона!`);
-              state.playerParty.forEach(hero => {
-                if (hero.stats.hp > 0) hero.stats.hp = Math.min(hero.stats.maxHp, hero.stats.hp + Math.floor(hero.stats.maxHp * 0.08));
-              });
-              return;
-            }
-            if (pl) pl(s.uid, "ultimate_aoe");
-            t.forEach(enemy => {
-              if (enemy.stats.hp > 0) dealDamage(s, enemy, 3.2, "Cryo", log, ft, pl, 3, state);
-            });
-          }
-        }
+        createSkill("br6_tide_strike", "Разряд глубины", "Attack", 0, "SingleEnemy", 1.35, "Electro"),
+        createSkill("br6_tide_surge", "Приливная волна", "Skill1", 3, "AllEnemies", 1.6, "Electro"),
+        createSkill("br6_tide_collapse", "Коллапс бездны", "Skill2", 6, "AllEnemies", 3, "Electro")
       ]
-    },
+    }
   ];
-  const cfg = configs[Math.min(stage, configs.length - 1)];
+  const cfg = configs[Math.max(0, Math.min(stage, configs.length - 1))];
   return {
-    id: cfg.id + "_" + Math.random(),
-    uid: "br_boss_" + Math.random(),
+    id: `${cfg.id}_${Math.random()}`,
+    uid: `br_boss_${Math.random()}`,
     isEnemy: true,
     isBoss: true,
     image: cfg.image,
     name: cfg.name,
     element: cfg.element,
+    aura: cfg.aura,
     color: cfg.color,
     level: cfg.level,
     constellation: 6,
-    stats: {
-      hp: cfg.hp,
-      maxHp: cfg.hp,
-      atk: cfg.atk,
-      def: cfg.def,
-      spd: cfg.spd
-    },
+    stats: { hp: cfg.hp, maxHp: cfg.hp, atk: cfg.atk, def: cfg.def, spd: cfg.spd },
     atb: 20,
     cooldowns: {},
-    buffs: {
-      critChance: cfg.critRate,
-      critDamage: cfg.critDamage
-    },
+    buffs: { critChance: cfg.critRate, critDamage: cfg.critDamage, bossRushWeakTo: cfg.weakTo },
     skills: cfg.skills
   };
 };

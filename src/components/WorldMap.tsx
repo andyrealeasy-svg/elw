@@ -2,23 +2,18 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Map, 
+  MapPin,
   Lock, 
-  Unlock, 
   Gift, 
-  Compass, 
-  Sparkles, 
   ShieldAlert, 
   CheckCircle, 
-  ChevronLeft, 
-  Coins, 
-  ShieldCheck, 
-  Flame, 
   Award,
-  Zap,
   Globe
 } from 'lucide-react';
-import { PlayerProfile, GameRoute, StoryStage } from '../types';
+import { STORY_CHAPTERS } from '../data';
+import { PlayerProfile, StoryStage } from '../types';
 import { cn } from '../lib/utils';
+import { STORY_MAP_LOCATIONS, WorldDimensionId, WorldMapLocation } from '../data/worldMapPoints';
 
 interface Props {
   profile: PlayerProfile;
@@ -27,188 +22,54 @@ interface Props {
   onBack: () => void;
 }
 
-interface MapRegion {
-  id: string;
-  name: string;
-  description: string;
-  element: "Pyro" | "Cryo" | "Electro" | "Dendro" | "Geo";
-  elementColor: string;
-  unlockedBy: string; // s1_1, s1_2 etc.
+type MapRegion = WorldMapLocation & {
   unlockLabel: string;
-  bgGradient: string;
-  glowColor: string;
-  coords: { x: number; y: number }; // Percentage coords on screen
-  dungeons: { id: string; name: string; desc: string }[];
-  chests: { id: string; name: string; cost: number; gems: number; gold: number; condition: string }[];
-  anomaly: {
-    id: string;
-    name: string;
-    level: number;
-    disorder: string;
-    reward: { gems: number; gold: number; exp: number };
-    enemies: string[];
-    enemyIcons: string[];
-  };
-}
+  chests: WorldMapLocation['chest'][];
+};
 
-const REGIONS: MapRegion[] = [
-  {
-    id: "dawn_forge",
-    name: "Горнило Зари",
-    description: "Величественные шахтерские острова, висящие над раскаленным ядром мира. Здесь зародилась энергия Горна.",
-    element: "Pyro",
-    elementColor: "text-red-500 border-red-500/30 bg-red-950/10",
-    unlockedBy: "always",
-    unlockLabel: "Доступно изначально",
-    bgGradient: "from-red-950/40 via-[#111111]/50 to-[#0a0a0a]/80",
-    glowColor: "shadow-red-500/20",
-    coords: { x: 25, y: 70 },
-    dungeons: [
-      { id: "domain_flame", name: "Пик Розы", desc: "Добыча сетов 'Алая Роза' и 'Конец Гладиатора'" },
-      { id: "domain_ashes", name: "Кузница Пепла", desc: "Добыча сетов 'Пепел Запретного Горна' и 'Инстинкта Волка'" }
-    ],
-    chests: [
-      { id: "chest_dawn_1", name: "Ржавый ящик шахтёра", cost: 0, gems: 20, gold: 3000, condition: "Свободен для открытия" },
-      { id: "chest_dawn_2", name: "Сейф Кузницы Пепла", cost: 10, gems: 50, gold: 8000, condition: "Требуется 10 Смолы" }
-    ],
-    anomaly: {
-      id: "anomaly_dawn",
-      name: "Вспышка Пылающего Ядра",
-      level: 25,
-      disorder: "Пиро урон в отряде увеличен на 40%.",
-      reward: { gems: 45, gold: 5000, exp: 500 },
-      enemies: ["blaze", "claymore"],
-      enemyIcons: ["🔥", "🧨"]
-    }
-  },
-  {
-    id: "frost_fringe",
-    name: "Морозные Окраины",
-    description: "Древние криогенные архипелаги, погружённые во мглу векового льда. Здесь обитают вечные стражи времени.",
-    element: "Cryo",
-    elementColor: "text-cyan-400 border-cyan-500/30 bg-cyan-950/10",
-    unlockedBy: "s1_1",
-    unlockLabel: "Очистите этап Сюжета s1_1 'Тлеющая Поляна'",
-    bgGradient: "from-cyan-950/40 via-[#111111]/50 to-[#0a0a0a]/80",
-    glowColor: "shadow-cyan-400/20",
-    coords: { x: 50, y: 35 },
-    dungeons: [
-      { id: "domain_frost", name: "Шпиль Времени", desc: "Добыча сетов 'Замёрзшее Время' и 'Знать'" },
-      { id: "domain_cryothunder", name: "Шпиль Сверхпроводимости", desc: "Сеты 'Проводящий Контур' и 'Абсолютный Ноль'" }
-    ],
-    chests: [
-      { id: "chest_frost_1", name: "Хрустальный Ларь", cost: 0, gems: 30, gold: 4000, condition: "Свободен для открытия" },
-      { id: "chest_frost_2", name: "Ледяной Контейнер Альянса", cost: 15, gems: 60, gold: 10000, condition: "Требуется 15 Смолы" }
-    ],
-    anomaly: {
-      id: "anomaly_frost",
-      name: "Крио-Завихрение времени",
-      level: 35,
-      disorder: "Перегрузка и Сверхпроводник прерывают ходы врагов на 10% ATB.",
-      reward: { gems: 50, gold: 6000, exp: 600 },
-      enemies: ["glacier", "krona"],
-      enemyIcons: ["🏔️", "❄️"]
-    }
-  },
-  {
-    id: "neon_sector",
-    name: "Неоновый Квартал",
-    description: "Заброшенный мегаполис безопасности с бесконечным электро-дождём. Энергетическое логово Рейвен.",
-    element: "Electro",
-    elementColor: "text-indigo-400 border-indigo-500/30 bg-indigo-950/10",
-    unlockedBy: "s1_2",
-    unlockLabel: "Ответьте на Загадку Стража в Сюжете s1_2",
-    bgGradient: "from-indigo-950/40 via-[#111111]/50 to-[#0a0a0a]/80",
-    glowColor: "shadow-indigo-400/20",
-    coords: { x: 70, y: 75 },
-    dungeons: [
-      { id: "domain_neon", name: "Сектор Неона", desc: "Добыча сетов 'Протокол Изоляции' и 'Знать'" }
-    ],
-    chests: [
-      { id: "chest_neon_1", name: "Цифровой Чемодан", cost: 0, gems: 30, gold: 5000, condition: "Свободен для открытия" },
-      { id: "chest_neon_2", name: "Гипер-Дроп Прогресса", cost: 20, gems: 80, gold: 12000, condition: "Требуется 20 Смолы" }
-    ],
-    anomaly: {
-      id: "anomaly_neon",
-      name: "Подавление Систем Защиты",
-      level: 50,
-      disorder: "Электро урон увеличен на 50%. Враги восстанавливают на 20% меньше ATB.",
-      reward: { gems: 60, gold: 8000, exp: 800 },
-      enemies: ["raven", "spark", "pulse"],
-      enemyIcons: ["🔪", "🔌", "⚙️"]
-    }
-  },
-  {
-    id: "jade_grove",
-    name: "Дендро Тропики Гайи",
-    description: "Густые кибер-джунгли, питаемые био-топливом древней экосистемы. Здесь сила природы сливается с кодом.",
-    element: "Dendro",
-    elementColor: "text-emerald-400 border-emerald-500/30 bg-emerald-950/10",
-    unlockedBy: "s1_3",
-    unlockLabel: "Пройдите диалог s1_3 'Встреча с Ашером'",
-    bgGradient: "from-emerald-950/40 via-[#111111]/50 to-[#0a0a0a]/80",
-    glowColor: "shadow-emerald-400/20",
-    coords: { x: 80, y: 30 },
-    dungeons: [
-      { id: "domain_ashes", name: "Кузница Пепла", desc: "Стыковые био-сеты" }
-    ],
-    chests: [
-      { id: "chest_jade_1", name: "Забытая био-капсула", cost: 0, gems: 40, gold: 6000, condition: "Свободен для открытия" }
-    ],
-    anomaly: {
-      id: "anomaly_jade",
-      name: "Лесной Дендро-Синтез",
-      level: 60,
-      disorder: "Каждое Дендро наложение исцеляет активного героя на 5% HP.",
-      reward: { gems: 70, gold: 10000, exp: 1000 },
-      enemies: ["gaia", "selva"],
-      enemyIcons: ["🌳", "⚡"]
-    }
-  },
-  {
-    id: "abyss_depths",
-    name: "Пучина Бездны",
-    description: "Самая глубокая складка реальности. Космический вакуум, где законы физики окончательно уступают место энтропии.",
-    element: "Geo",
-    elementColor: "text-purple-400 border-purple-500/30 bg-purple-950/10",
-    unlockedBy: "s1_4",
-    unlockLabel: "Пройдите Испытание Молота Ашера s1_4",
-    bgGradient: "from-purple-950/40 via-[#111111]/50 to-[#0a0a0a]/80",
-    glowColor: "shadow-purple-400/20",
-    coords: { x: 45, y: 80 },
-    dungeons: [
-      { id: "domain_duel", name: "Арена Охотников", desc: "Гордость Дуэлянта" }
-    ],
-    chests: [
-      { id: "chest_abyss_1", name: "Сингулярный Сундук", cost: 20, gems: 100, gold: 15000, condition: "Требуется 20 Смолы" }
-    ],
-    anomaly: {
-      id: "anomaly_abyss",
-      name: "Апокалиптическая Аномалия Бездны",
-      level: 80,
-      disorder: "Усиление Крит. урона всех союзников на 35%. Штрафы исцеления отсутствуют.",
-      reward: { gems: 100, gold: 20000, exp: 1200 },
-      enemies: ["moyan", "aegis", "cyrus"],
-      enemyIcons: ["🪨", "🛡️", "🎯"]
-    }
-  }
-];
+const REGIONS: MapRegion[] = STORY_MAP_LOCATIONS.map(location => ({
+  ...location,
+  unlockLabel: location.requiresStageId
+    ? `Завершите этап «${STORY_CHAPTERS.flatMap(chapter => chapter.stages).find(stage => stage.id === location.requiresStageId)?.name || 'предыдущая сюжетная точка'}»`
+    : 'Доступно с началом главы',
+  chests: [location.chest]
+}));
 
 export default function WorldMap({ profile, updateProfile, setRoute, onBack }: Props) {
+  const [activeDimension, setActiveDimension] = useState<WorldDimensionId>('different_dimension');
   const [selectedRegion, setSelectedRegion] = useState<MapRegion | null>(REGIONS[0]);
   const [claimSuccessMsg, setClaimSuccessMsg] = useState<string | null>(null);
 
   const completedStages = profile.storyProgress?.completedStages || [];
+  const activeLocations = REGIONS.filter(region => region.dimensionId === activeDimension);
+  const routePath = activeLocations.reduce((path, region, index) => {
+    const x = region.coords.x * 10;
+    const y = region.coords.y * 8;
+    if (index === 0) return `M ${x} ${y}`;
+    const previous = activeLocations[index - 1];
+    const previousX = previous.coords.x * 10;
+    const previousY = previous.coords.y * 8;
+    return `${path} Q ${previousX} ${previousY} ${(previousX + x) / 2} ${(previousY + y) / 2}`;
+  }, '');
+  const lastLocation = activeLocations[activeLocations.length - 1];
+  const completeRoutePath = lastLocation
+    ? `${routePath} L ${lastLocation.coords.x * 10} ${lastLocation.coords.y * 8}`
+    : routePath;
+  const dimensionLabels: Record<WorldDimensionId, string> = {
+    different_dimension: 'Different Dimension',
+    eidolia: 'Эйдолия'
+  };
 
   const isRegionUnlocked = (region: MapRegion) => {
-    if (region.unlockedBy === "always") return true;
-    return completedStages.includes(region.unlockedBy);
+    const unlockedChapters = profile.storyProgress?.unlockedChapters || ['chap1'];
+    const chapterUnlocked = region.chapterId === 'chap1' || unlockedChapters.includes(region.chapterId);
+    return chapterUnlocked && (!region.requiresStageId || completedStages.includes(region.requiresStageId));
   };
 
   const getChestsClaimed = () => profile.mapState?.claimedChests || [];
   const getAnomaliesCompleted = () => profile.mapState?.completedAnomalies || [];
 
-  const claimChest = (regionId: string, chest: typeof REGIONS[0]['chests'][0]) => {
+  const claimChest = (_regionId: string, chest: MapRegion['chests'][number]) => {
     const claimed = getChestsClaimed();
     if (claimed.includes(chest.id)) return;
 
@@ -240,9 +101,6 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
   };
 
   const startAnomalyBattle = (region: MapRegion) => {
-    const completed = getAnomaliesCompleted();
-    
-    // Dynamically design a story stage on the fly to fit our layout perfectly
     const stage: StoryStage = {
       id: region.anomaly.id,
       name: region.anomaly.name,
@@ -257,36 +115,22 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
       }
     };
 
-    // Update profile so when they win, the anomaly registers as completed
-    updateProfile(p => {
-      const currentClaimed = p.mapState?.claimedChests || [];
-      const currentCompleted = p.mapState?.completedAnomalies || [];
-      const currentUnlocked = p.mapState?.unlockedRegions || [];
-
-      // Interceptor to mark anomaly as completed
-      return {
-        ...p,
-        mapState: {
-          claimedChests: currentClaimed,
-          completedAnomalies: currentCompleted.includes(region.anomaly.id) ? currentCompleted : [...currentCompleted, region.anomaly.id],
-          unlockedRegions: currentUnlocked
-        }
-      };
-    });
-
-    // Take them straight to battle selection screen via dynamic route injection
-    setRoute({ type: 'STORY_STAGE', stage });
+    setRoute({ type: 'STORY_STAGE', stage, chapterId: region.chapterId });
   };
 
   // Stats
-  const unlockedCount = REGIONS.filter(isRegionUnlocked).length;
-  const totalChests = REGIONS.reduce((sum, r) => sum + r.chests.length, 0);
-  const claimedChestsCount = REGIONS.reduce((sum, r) => {
+  const unlockedCount = activeLocations.filter(isRegionUnlocked).length;
+  const totalChests = activeLocations.reduce((sum, r) => sum + r.chests.length, 0);
+  const claimedChestsCount = activeLocations.reduce((sum, r) => {
     return sum + r.chests.filter(c => getChestsClaimed().includes(c.id)).length;
   }, 0);
-  const completedAnomaliesCount = REGIONS.reduce((sum, r) => {
+  const completedAnomaliesCount = activeLocations.reduce((sum, r) => {
     return sum + (getAnomaliesCompleted().includes(r.anomaly.id) ? 1 : 0);
   }, 0);
+  const switchDimension = (dimensionId: WorldDimensionId) => {
+    setActiveDimension(dimensionId);
+    setSelectedRegion(REGIONS.find(region => region.dimensionId === dimensionId) || null);
+  };
 
   return (
     <div className="w-full max-w-6xl h-[95dvh] md:h-[85vh] bg-[#0a0a0a] rounded-3xl border border-white/5 shadow-2xl flex flex-col overflow-hidden relative text-white/90 font-sans">
@@ -295,21 +139,37 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
       <div className="absolute inset-0 bg-[radial-gradient(#1e1b4b_1px,transparent_1px)] [background-size:16px_16px] opacity-25 pointer-events-none" />
 
       {/* Header */}
-      <div className="p-4 sm:p-5 border-b border-white/5 flex items-center justify-between bg-[#111111]/40 relative z-20 shrink-0">
+      <div className="p-4 sm:p-5 border-b border-white/5 flex flex-wrap items-center justify-between gap-3 bg-[#111111]/40 relative z-20 shrink-0">
         <div className="flex items-center gap-3">
           <Globe className="w-7 h-7 text-indigo-400 animate-spin-slow" />
           <div>
             <h2 className="text-xl sm:text-2xl font-black italic tracking-tighter text-white uppercase flex items-center gap-2">
-              Карта Иного Измерения
+              Карта мира
             </h2>
             <div className="flex items-center gap-2 mt-0.5 text-[9px] sm:text-[10px] font-mono text-white/50 uppercase tracking-widest leading-none">
-              <span>Регионов: {unlockedCount}/{REGIONS.length}</span>
+              <span>Точки: {unlockedCount}/{activeLocations.length}</span>
               <span className="text-white/30">|</span>
               <span>Сундуки: {claimedChestsCount}/{totalChests}</span>
               <span className="text-white/30">|</span>
-              <span>Аномалии: {completedAnomaliesCount}/{REGIONS.length}</span>
+              <span>Аномалии: {completedAnomaliesCount}/{activeLocations.length}</span>
             </div>
           </div>
+        </div>
+        <div className="flex flex-1 justify-center gap-2">
+          {(['different_dimension', 'eidolia'] as const).map(dimensionId => (
+            <button
+              key={dimensionId}
+              onClick={() => switchDimension(dimensionId)}
+              className={cn(
+                'rounded-xl border px-3 py-2 text-[10px] sm:text-xs font-black uppercase tracking-wide transition-colors',
+                activeDimension === dimensionId
+                  ? 'border-indigo-400/60 bg-indigo-500/20 text-white'
+                  : 'border-white/10 bg-[#0a0a0a] text-white/45 hover:text-white/80'
+              )}
+            >
+              {dimensionLabels[dimensionId]}
+            </button>
+          ))}
         </div>
         <button 
           onClick={onBack}
@@ -324,93 +184,51 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
         {/* Main Canvas Area */}
         <div className="flex-1 min-h-[40vh] md:min-h-0 relative bg-[#0a0a0a]/40 overflow-hidden border-b-2 md:border-b-0 md:border-r border-white/5 flex items-center justify-center">
           
-          {/* Map Grid and Layout */}
-          <div className="absolute w-full h-full inset-0 overflow-hidden">
-            <svg className="absolute inset-0 pointer-events-none w-full h-full z-0 opacity-40">
+          {/* Illustrated terrain and route */}
+          <div className="absolute w-full h-full inset-0 overflow-hidden bg-[radial-gradient(ellipse_at_48%_45%,rgba(53,76,73,0.28),transparent_68%)]">
+            <svg viewBox="0 0 1000 800" preserveAspectRatio="none" className="absolute inset-0 pointer-events-none w-full h-full z-0">
               <defs>
-                <linearGradient id="glowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#818cf8" stopOpacity="0.8" />
-                  <stop offset="100%" stopColor="#ec4899" stopOpacity="0.2" />
+                <linearGradient id="terrainFill" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={activeDimension === 'eidolia' ? '#164e63' : '#36533d'} stopOpacity="0.36" />
+                  <stop offset="100%" stopColor={activeDimension === 'eidolia' ? '#312e81' : '#713f12'} stopOpacity="0.2" />
                 </linearGradient>
+                <linearGradient id="routeGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.8" />
+                  <stop offset="100%" stopColor="#a5b4fc" stopOpacity="0.65" />
+                </linearGradient>
+                <pattern id="mapGrain" width="36" height="36" patternUnits="userSpaceOnUse">
+                  <circle cx="2" cy="3" r="1" fill="#d6d3d1" fillOpacity="0.12" />
+                  <circle cx="21" cy="17" r="0.7" fill="#d6d3d1" fillOpacity="0.1" />
+                </pattern>
               </defs>
-              {/* Draw connected lines between available zones */}
-              {REGIONS.map((r, i) => {
-                if (i === 1) { // Connect Forge to Frost
-                  const from = REGIONS[0];
-                  return (
-                    <line 
-                      key={r.id}
-                      x1={`${from.coords.x}%`} 
-                      y1={`${from.coords.y}%`} 
-                      x2={`${r.coords.x}%`} 
-                      y2={`${r.coords.y}%`} 
-                      stroke="url(#glowGrad)" 
-                      strokeWidth="2" 
-                      strokeDasharray="4 6" 
-                      className="animate-pulse"
-                    />
-                  );
-                }
-                if (i === 2) { // Connect Frost to Neon
-                  const from = REGIONS[1];
-                  return (
-                    <line 
-                      key={r.id}
-                      x1={`${from.coords.x}%`} 
-                      y1={`${from.coords.y}%`} 
-                      x2={`${r.coords.x}%`} 
-                      y2={`${r.coords.y}%`} 
-                      stroke="url(#glowGrad)" 
-                      strokeWidth="2" 
-                      strokeDasharray="4 6"
-                    />
-                  );
-                }
-                if (i === 3) { // Connect Frost to Jade
-                  const from = REGIONS[1];
-                  return (
-                    <line 
-                      key={r.id}
-                      x1={`${from.coords.x}%`} 
-                      y1={`${from.coords.y}%`} 
-                      x2={`${r.coords.x}%`} 
-                      y2={`${r.coords.y}%`} 
-                      stroke="url(#glowGrad)" 
-                      strokeWidth="2" 
-                      strokeDasharray="4 6"
-                    />
-                  );
-                }
-                if (i === 4) { // Connect Neon to Abyss
-                  const from = REGIONS[2];
-                  return (
-                    <line 
-                      key={r.id}
-                      x1={`${from.coords.x}%`} 
-                      y1={`${from.coords.y}%`} 
-                      x2={`${r.coords.x}%`} 
-                      y2={`${r.coords.y}%`} 
-                      stroke="url(#glowGrad)" 
-                      strokeWidth="2.5" 
-                      strokeDasharray="4 6"
-                    />
-                  );
-                }
-                return null;
-              })}
+              <path
+                d="M 141 104 C 248 62, 348 101, 421 83 C 519 59, 619 91, 718 80 C 815 69, 906 137, 925 218 C 951 310, 907 376, 930 465 C 954 560, 876 666, 778 697 C 690 726, 613 696, 520 720 C 423 746, 327 708, 239 724 C 147 740, 78 660, 72 565 C 66 479, 104 408, 76 329 C 49 252, 67 146, 141 104 Z"
+                fill="url(#terrainFill)"
+                stroke={activeDimension === 'eidolia' ? '#67e8f9' : '#a3e635'}
+                strokeOpacity="0.16"
+                strokeWidth="2"
+              />
+              <path d="M 141 104 C 248 62, 348 101, 421 83 C 519 59, 619 91, 718 80 C 815 69, 906 137, 925 218 C 951 310, 907 376, 930 465 C 954 560, 876 666, 778 697 C 690 726, 613 696, 520 720 C 423 746, 327 708, 239 724 C 147 740, 78 660, 72 565 C 66 479, 104 408, 76 329 C 49 252, 67 146, 141 104 Z" fill="url(#mapGrain)" />
+              <g fill="none" stroke={activeDimension === 'eidolia' ? '#a5f3fc' : '#d9f99d'} strokeOpacity="0.13" strokeWidth="1.5">
+                <path d="M 120 181 C 233 116, 332 174, 433 137 S 642 148, 752 129 S 889 193, 876 259 S 914 367, 864 430 S 899 565, 794 630 S 608 627, 503 658 S 311 642, 208 669 S 110 579, 122 493 S 85 371, 112 304 S 85 220, 120 181 Z" />
+                <path d="M 166 221 C 257 167, 344 213, 441 180 S 634 188, 741 168 S 847 218, 835 276 S 875 369, 827 425 S 857 548, 776 591 S 610 591, 509 619 S 325 604, 230 631 S 151 557, 163 484 S 128 375, 151 313 S 134 253, 166 221 Z" />
+                <path d="M 220 269 C 296 222, 365 258, 453 230 S 627 234, 719 211 S 801 253, 789 300 S 829 372, 780 419 S 813 520, 744 555 S 608 551, 515 581 S 350 571, 266 593 S 202 531, 208 472 S 178 384, 198 331 S 194 291, 220 269 Z" />
+                <path d="M 342 312 C 402 279, 458 304, 515 288 S 639 285, 689 278 S 748 301, 739 337 S 765 382, 733 421 S 746 475, 691 501 S 600 492, 531 520 S 403 506, 343 526 S 285 485, 299 442 S 272 382, 306 354 S 321 326, 342 312 Z" />
+              </g>
+              <path d="M 99 602 C 221 556, 208 453, 345 458 C 441 461, 440 351, 561 362 C 687 374, 642 282, 810 214 C 866 192, 861 153, 889 129" fill="none" stroke="#38bdf8" strokeOpacity="0.16" strokeWidth="13" strokeLinecap="round" />
+              <path d="M 99 602 C 221 556, 208 453, 345 458 C 441 461, 440 351, 561 362 C 687 374, 642 282, 810 214 C 866 192, 861 153, 889 129" fill="none" stroke="#7dd3fc" strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" strokeDasharray="2 8" />
+              <path d={completeRoutePath} fill="none" stroke="#050807" strokeOpacity="0.8" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+              <path d={completeRoutePath} fill="none" stroke="url(#routeGlow)" strokeOpacity="0.82" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="7 8" />
+              <path d="M 156 332 l 15 -23 l 15 23 z M 179 332 l 15 -31 l 20 31 z M 775 520 l 14 -22 l 14 22 z M 800 520 l 19 -29 l 19 29 z" fill="#c4b5fd" fillOpacity="0.11" stroke="#c4b5fd" strokeOpacity="0.16" />
+              <rect x="786" y="249" width="24" height="18" rx="3" fill="#a5f3fc" fillOpacity="0.1" stroke="#a5f3fc" strokeOpacity="0.24" transform="rotate(-12 798 258)" />
+              <rect x="798" y="246" width="24" height="18" rx="3" fill="#a5f3fc" fillOpacity="0.07" stroke="#a5f3fc" strokeOpacity="0.18" transform="rotate(-12 810 255)" />
             </svg>
 
             {/* Region Interactive Circle Nodes */}
-            {REGIONS.map((region) => {
+            {activeLocations.map((region, index) => {
               const unlocked = isRegionUnlocked(region);
               const selected = selectedRegion?.id === region.id;
               
-              let elementalBadge = "🔥";
-              if (region.element === 'Cryo') elementalBadge = "❄️";
-              if (region.element === 'Electro') elementalBadge = "⚡";
-              if (region.element === 'Dendro') elementalBadge = "🌱";
-              if (region.element === 'Geo') elementalBadge = "🪨";
-
               return (
                 <button
                   key={region.id}
@@ -425,11 +243,7 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                     {/* Pulsing Outer Aura */}
                     {unlocked && (
                       <div className={cn(
-                        "absolute -inset-3 rounded-full blur-md opacity-40 group-hover:opacity-100 transition-opacity animate-pulse-slow duration-1000",
-                        region.element === 'Pyro' ? 'bg-red-500/20' :
-                        region.element === 'Cryo' ? 'bg-cyan-500/20' :
-                        region.element === 'Electro' ? 'bg-indigo-500/20' :
-                        region.element === 'Dendro' ? 'bg-emerald-500/20' : 'bg-purple-500/20'
+                        "absolute -inset-3 rounded-full blur-md opacity-40 group-hover:opacity-100 transition-opacity animate-pulse-slow duration-1000 bg-indigo-400/20"
                       )} />
                     )}
 
@@ -442,7 +256,7 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                         : "border-white/5 bg-[#0a0a0a] opacity-60"
                     )}>
                       {unlocked ? (
-                        <span className="text-xl sm:text-2xl drop-shadow-[0_4px_5px_rgba(0,0,0,0.6)]">{elementalBadge}</span>
+                        <MapPin className={cn("w-6 h-6 sm:w-7 sm:h-7 drop-shadow-[0_3px_4px_rgba(0,0,0,0.7)]", selected ? "text-amber-300" : "text-indigo-200")} />
                       ) : (
                         <Lock className="w-5 h-5 text-white/30" />
                       )}
@@ -452,31 +266,30 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                         <div className="absolute -top-1 -right-1 z-10 w-3.5 h-3.5 bg-red-500 rounded-full border border-black animate-ping" />
                       )}
                     </div>
+                    <span className="absolute -bottom-1 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full border border-indigo-300/30 bg-[#111111] px-1 text-[9px] font-black text-indigo-200">
+                      {index + 1}
+                    </span>
                   </div>
 
                   {/* Region Information Bubble */}
                   <div className={cn(
-                    "mt-2.5 px-3 py-1 bg-[#111111]/90 backdrop-blur-md rounded-xl border text-center transition-colors shadow-xl",
+                    "mt-2.5 px-1.5 py-1 bg-[#111111]/90 backdrop-blur-md rounded-xl border text-center transition-colors shadow-xl",
                     selected ? "border-amber-500/50 text-white" : "border-white/5 text-white/50 group-hover:text-white"
                   )}>
-                    <div className="text-[10px] sm:text-xs font-black truncate max-w-[100px] uppercase tracking-tighter sm:tracking-normal">{region.name}</div>
+                    <div className="text-[8px] sm:text-[9px] font-black leading-tight max-w-[70px] uppercase tracking-tighter">{region.name}</div>
                     {!unlocked && (
-                      <div className="text-[7px] text-red-500/80 font-mono tracking-wider font-extrabold uppercase mt-0.5 whitespace-nowrap">Заблокировано</div>
+                      <div className="text-[7px] text-red-500/80 font-mono font-extrabold uppercase mt-0.5">Закрыто</div>
                     )}
+                    <div className="mt-1 flex justify-center gap-1">
+                      <Gift className={cn('h-3 w-3', getChestsClaimed().includes(region.chest.id) ? 'text-emerald-400' : 'text-amber-400')} />
+                      <ShieldAlert className={cn('h-3 w-3', getAnomaliesCompleted().includes(region.anomaly.id) ? 'text-emerald-400' : 'text-rose-400')} />
+                    </div>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          <div className="absolute bottom-4 left-4 bg-[#111111]/90 backdrop-blur-xl border border-white/5 p-3 rounded-2xl max-w-xs text-xs pointer-events-none space-y-1 shadow-2xl">
-             <div className="font-extrabold text-[10px] text-indigo-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-               <Compass className="w-3.5 h-3.5" /> Подсказка исследователя
-             </div>
-             <p className="text-white/50 font-mono text-[10px] leading-relaxed">
-               Прогрессируйте в сюжетной линии, открывая новые этапы Летописи Мира, чтобы рассеять туман и разблокировать новые регионы на карте!
-             </p>
-          </div>
         </div>
 
         {/* Info Sidebar Section */}
@@ -491,44 +304,21 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                 className="flex flex-col gap-5 h-full"
               >
                 {/* Visual Banner */}
-                <div className={cn("p-4 rounded-3xl border bg-gradient-to-br shadow-inner text-left relative overflow-hidden", selectedRegion.bgGradient, selectedRegion.elementColor)}>
+                <div className="p-4 rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900/80 via-[#111111]/70 to-indigo-950/30 shadow-inner text-left relative overflow-hidden">
                    <div className="relative z-10">
-                     <span className="text-[9px] font-black uppercase tracking-widest bg-black/60 px-2 py-0.5 rounded border border-white/5">{selectedRegion.element} РЕГИОН</span>
+                     <span className="text-[9px] font-black uppercase tracking-widest bg-black/60 px-2 py-0.5 rounded border border-white/5">{dimensionLabels[activeDimension]}</span>
                      <h3 className="text-3xl font-black italic tracking-tighter text-white uppercase mt-2">{selectedRegion.name}</h3>
                      <p className="text-sm text-white/70 font-medium leading-relaxed mt-1">{selectedRegion.description}</p>
+                     <p className="mt-3 text-[10px] font-mono uppercase tracking-wide text-white/45">{selectedRegion.storyRange} сюжета</p>
                    </div>
                    <Map className="absolute -right-8 -bottom-8 w-32 h-32 opacity-5 pointer-events-none transform rotate-12" />
                 </div>
 
                 {isRegionUnlocked(selectedRegion) ? (
                   <div className="space-y-5">
-                    {/* Dungeons Panel */}
-                    <div>
-                      <h4 className="text-[11px] font-black uppercase text-white/40 tracking-widest mb-2.5">Доступные испытания</h4>
-                      <div className="grid grid-cols-1 gap-2.5">
-                        {selectedRegion.dungeons.map(dung => (
-                          <div 
-                            key={dung.id}
-                            className="p-3 bg-[#0a0a0a] rounded-2xl border border-white/5 hover:border-indigo-500/20 flex justify-between items-center transition-all group"
-                          >
-                            <div className="min-w-0 pr-4">
-                              <span className="font-bold text-white/90 text-sm block truncate group-hover:text-indigo-400">{dung.name}</span>
-                              <span className="text-[10px] text-white/40 font-mono mt-0.5 block truncate">{dung.desc}</span>
-                            </div>
-                            <button
-                              onClick={() => setRoute('ARTIFACT_DUNGEON_SELECTOR')}
-                              className="px-3.5 py-1.5 bg-indigo-900/30 border border-indigo-700 hover:bg-indigo-600 transition text-white rounded-xl font-mono font-bold text-[10px] uppercase shrink-0"
-                            >
-                              Перейти
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
                     {/* Treasure Chests Panel */}
                     <div>
-                      <h4 className="text-[11px] font-black uppercase text-white/40 tracking-widest mb-2.5">Сокровища региона</h4>
+                      <h4 className="text-[11px] font-black uppercase text-white/40 tracking-widest mb-2.5">Сокровище точки</h4>
                       <div className="grid grid-cols-1 gap-2.5">
                         {selectedRegion.chests.map(chest => {
                           const claimed = getChestsClaimed().includes(chest.id);
@@ -604,10 +394,11 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                           </div>
                           
                           <button
+                            disabled={getAnomaliesCompleted().includes(selectedRegion.anomaly.id)}
                             onClick={() => startAnomalyBattle(selectedRegion)}
-                            className="px-5 py-2.5 bg-gradient-to-r from-red-600 to-indigo-600 hover:from-red-500 hover:to-indigo-500 text-white font-extrabold text-xs uppercase rounded-2xl tracking-wider shadow-lg shadow-indigo-500/20 hover:scale-105 active:scale-95 transition-all"
+                            className="px-5 py-2.5 bg-gradient-to-r from-red-600 to-indigo-600 hover:from-red-500 hover:to-indigo-500 disabled:from-emerald-800 disabled:to-emerald-900 disabled:text-emerald-200 disabled:cursor-not-allowed text-white font-extrabold text-xs uppercase rounded-2xl tracking-wider shadow-lg shadow-indigo-500/20 hover:scale-105 active:scale-95 disabled:hover:scale-100 transition-all"
                           >
-                             Вызвать Глитч
+                             {getAnomaliesCompleted().includes(selectedRegion.anomaly.id) ? 'Зачищено' : 'Войти в аномалию'}
                           </button>
                        </div>
                     </div>

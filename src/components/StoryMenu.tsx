@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Book, 
@@ -27,9 +27,20 @@ interface Props {
   updateProfile: (updater: (p: PlayerProfile) => PlayerProfile) => void;
   onBack: () => void;
   onStartStage: (stage: StoryStage, chapterId?: string) => void;
+  postBattleStage?: StoryStage | null;
+  postBattleChapterId?: string;
+  onPostBattleOutroComplete?: () => void;
 }
 
-export default function StoryMenu({ profile, updateProfile, onBack, onStartStage }: Props) {
+export default function StoryMenu({
+  profile,
+  updateProfile,
+  onBack,
+  onStartStage,
+  postBattleStage,
+  postBattleChapterId,
+  onPostBattleOutroComplete
+}: Props) {
   const storyProgress = profile.storyProgress || { unlockedChapters: ['chap1'], completedStages: [] };
 
   const isStageCompleted = (stageId: string) => (storyProgress.completedStages || []).includes(stageId);
@@ -59,15 +70,39 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
   });
   const [selectedStage, setSelectedStage] = useState<StoryStage | null>(null);
   const [dialogueIndex, setDialogueIndex] = useState<number>(0);
+  const [dialoguePhase, setDialoguePhase] = useState<'opening' | 'completion'>('opening');
+  const [isDialogueActive, setIsDialogueActive] = useState<boolean>(false);
   const [showFullDialogueLog, setShowFullDialogueLog] = useState<boolean>(false);
   const [riddleAnswer, setRiddleAnswer] = useState<number | null>(null);
   const [showRiddleFeedback, setShowRiddleFeedback] = useState<'CORRECT' | 'WRONG' | null>(null);
   const [showHint, setShowHint] = useState<boolean>(false);
+  const [isPostBattleOutro, setIsPostBattleOutro] = useState(false);
+
+  useEffect(() => {
+    if (!postBattleStage) return;
+
+    const chapter = STORY_CHAPTERS.find(item => item.id === postBattleChapterId);
+    if (chapter) setSelectedChapter(chapter);
+
+    if (!postBattleStage.completionDialogue?.length) {
+      onPostBattleOutroComplete?.();
+      return;
+    }
+
+    setSelectedStage(postBattleStage);
+    setDialogueIndex(0);
+    setDialoguePhase('completion');
+    setIsDialogueActive(true);
+    setShowFullDialogueLog(false);
+    setIsPostBattleOutro(true);
+  }, [postBattleStage, postBattleChapterId, onPostBattleOutroComplete]);
 
   const handleStageClick = (stage: StoryStage) => {
-    if (stage.type === 'DIALOGUE') {
+    if (stage.dialogue?.length) {
       setSelectedStage(stage);
       setDialogueIndex(0);
+      setDialoguePhase('opening');
+      setIsDialogueActive(true);
       setShowFullDialogueLog(false);
     } else if (stage.type === 'RIDDLE') {
       setSelectedStage(stage);
@@ -113,7 +148,16 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
     setRiddleAnswer(index);
     if (index === stage.riddle?.correctIndex) {
       setShowRiddleFeedback('CORRECT');
-      setTimeout(() => completeNonBattleStage(stage), 1200);
+      setTimeout(() => {
+        if (stage.completionDialogue?.length) {
+          setDialoguePhase('completion');
+          setDialogueIndex(0);
+          setIsDialogueActive(true);
+          setShowFullDialogueLog(false);
+        } else {
+          completeNonBattleStage(stage);
+        }
+      }, 1200);
     } else {
       setShowRiddleFeedback('WRONG');
       setTimeout(() => setShowRiddleFeedback(null), 900);
@@ -133,7 +177,18 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
     const normalizedName = speakerName.trim().toLowerCase();
     const id = charId || nameMap[normalizedName] || normalizedName;
     const splash = getCharSplash(id);
-    const emoji = getCharEmoji(id);
+    const npcEmoji: Record<string, string> = {
+      'сцена': '📖',
+      'иллюстрация': '🖼️',
+      'жительница': '👩🏻‍🌾',
+      'мужчина': '👴🏻',
+      'житель': '🧑🏻',
+      'женщина': '👵🏻',
+      'музыкант': '🎻',
+      'архивариус': '🗝️',
+      'весперис': '👁️'
+    };
+    const emoji = npcEmoji[normalizedName] || getCharEmoji(id);
 
     let color = 'from-amber-500 to-orange-500 text-amber-300 border-amber-500/40';
     if (['selina', 'asher', 'blaze', 'ineffa'].includes(id)) {
@@ -155,6 +210,32 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
 
   const totalCompletedStages = storyProgress.completedStages.length;
   const totalStagesInAllChapters = STORY_CHAPTERS.reduce((acc, c) => acc + c.stages.length, 0);
+  const activeDialogue = dialoguePhase === 'completion'
+    ? selectedStage?.completionDialogue || []
+    : selectedStage?.dialogue || [];
+
+  const finishDialogue = (stage: StoryStage) => {
+    if (dialoguePhase === 'completion') {
+      if (isPostBattleOutro) {
+        setSelectedStage(null);
+        setIsDialogueActive(false);
+        setIsPostBattleOutro(false);
+        onPostBattleOutroComplete?.();
+        return;
+      }
+      completeNonBattleStage(stage);
+    } else if (stage.type === 'BATTLE') {
+      setSelectedStage(null);
+      setIsDialogueActive(false);
+      onStartStage(stage, selectedChapter?.id || 'chap1');
+    } else if (stage.type === 'RIDDLE') {
+      setIsDialogueActive(false);
+      setRiddleAnswer(null);
+      setShowRiddleFeedback(null);
+    } else {
+      completeNonBattleStage(stage);
+    }
+  };
 
   return (
     <div className="w-full max-w-6xl h-[90vh] bg-[#0a0a0a] rounded-3xl border border-white/5 shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
@@ -329,6 +410,16 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
                           <p className="text-[11px] sm:text-xs text-white/50 font-mono line-clamp-1 mt-0.5">
                             {stage.description}
                           </p>
+                          {stage.target && (
+                            <p className="text-[10px] text-amber-300/70 font-mono line-clamp-1 mt-1">
+                              Цель: {stage.target}
+                            </p>
+                          )}
+                          {stage.outcome && completed && (
+                            <p className="text-[10px] text-emerald-300/70 font-mono line-clamp-2 mt-1">
+                              Итог: {stage.outcome}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -434,7 +525,7 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
               className="w-full max-w-2xl bg-[#111111] rounded-3xl border border-white/5 shadow-2xl overflow-hidden shadow-amber-500/10 flex flex-col max-h-[85vh]"
             >
               {/* DIALOGUE STAGE OVERLAY */}
-              {selectedStage.type === 'DIALOGUE' && selectedStage.dialogue && (
+              {isDialogueActive && activeDialogue.length > 0 && (
                 <div className="flex flex-col h-full overflow-hidden">
                   {/* Dialogue Header */}
                   <div className="p-4 bg-[#0a0a0a] border-b border-white/5 flex items-center justify-between">
@@ -464,10 +555,13 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
                     {showFullDialogueLog ? (
                       /* Full Script View */
                       <div className="space-y-4">
-                        {selectedStage.dialogue.map((line, i) => {
+                        {activeDialogue.map((line, i) => {
                           const meta = getSpeakerMetadata(line.speaker, line.charId);
                           return (
                             <div key={i} className="p-3.5 bg-[#0a0a0a] rounded-2xl border border-white/5">
+                              {line.illustration && (i === 0 || activeDialogue[i - 1].illustration !== line.illustration) && (
+                                <img src={line.illustration} alt="" className="mb-3 max-h-52 w-full rounded-xl object-cover" referrerPolicy="no-referrer" />
+                              )}
                               <div className="flex items-center gap-2 mb-1.5">
                                 <span className="text-base">{meta.emoji}</span>
                                 <span className="text-xs font-bold text-amber-400 uppercase tracking-wide">{line.speaker}</span>
@@ -480,51 +574,68 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
                     ) : (
                       /* Visual Novel Step-by-Step Interactive View */
                       (() => {
-                        const currentLine = selectedStage.dialogue[dialogueIndex];
+                        const currentLine = activeDialogue[dialogueIndex];
                         const meta = getSpeakerMetadata(currentLine.speaker, currentLine.charId);
-                        const isLastLine = dialogueIndex === selectedStage.dialogue.length - 1;
 
                         return (
                           <div className="flex flex-col items-center justify-between min-h-[320px] space-y-4">
-                            {/* Speaker Header Card */}
-                            <div className="w-full flex items-center gap-3.5 p-3 rounded-2xl bg-[#0a0a0a]/80 border border-white/5">
-                              {meta.splash ? (
-                                <img 
-                                  key={`${currentLine.speaker}-${dialogueIndex}`}
-                                  src={meta.splash} 
-                                  alt={currentLine.speaker} 
-                                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-amber-500/40 shadow-md shrink-0" 
-                                  referrerPolicy="no-referrer"
-                                />
-                              ) : (
-                                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#1a1a1a] flex items-center justify-center text-2xl border-2 border-white/10 shrink-0">
-                                  {meta.emoji}
-                                </div>
-                              )}
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs sm:text-sm font-black text-amber-400 uppercase tracking-wide">
-                                    {currentLine.speaker}
-                                  </span>
-                                  <span className="text-[10px] font-mono text-white/40">
-                                    Реплика {dialogueIndex + 1} / {selectedStage.dialogue?.length}
-                                  </span>
-                                </div>
-                                <div className="mt-1 h-1 w-24 bg-[#1a1a1a] rounded-full overflow-hidden">
-                                  <div 
-                                    className="h-full bg-amber-500 transition-all duration-300"
-                                    style={{ width: `${((dialogueIndex + 1) / (selectedStage.dialogue?.length || 1)) * 100}%` }}
-                                  />
-                                </div>
+                            {currentLine.illustration && currentLine.kind !== 'illustration' && (
+                              <img
+                                src={currentLine.illustration}
+                                alt="Иллюстрация сцены"
+                                className="max-h-[34vh] w-full rounded-2xl object-contain"
+                                referrerPolicy="no-referrer"
+                              />
+                            )}
+                            {currentLine.kind === 'illustration' && currentLine.illustration ? (
+                              <img src={currentLine.illustration} alt="Иллюстрация сцены" className="max-h-[55vh] w-full rounded-2xl object-contain" referrerPolicy="no-referrer" />
+                            ) : currentLine.kind === 'narration' ? (
+                              <div className="w-full flex-1 p-5 sm:p-6 bg-[#0a0a0a] rounded-3xl border border-white/5 flex flex-col justify-center">
+                                <p className="text-white/70 text-sm sm:text-base font-mono leading-relaxed italic text-center">
+                                  {currentLine.text}
+                                </p>
                               </div>
-                            </div>
-
-                            {/* Speech Bubble */}
-                            <div className="w-full flex-1 p-5 sm:p-6 bg-[#0a0a0a] rounded-3xl border border-white/5 relative flex items-center">
-                              <p className="text-white/90 text-sm sm:text-base font-mono leading-relaxed italic">
-                                "{currentLine.text}"
-                              </p>
-                            </div>
+                            ) : (
+                              <>
+                                {/* Speaker Header Card */}
+                                <div className="w-full flex items-center gap-3.5 p-3 rounded-2xl bg-[#0a0a0a]/80 border border-white/5">
+                                  {meta.splash ? (
+                                    <img
+                                      key={`${currentLine.speaker}-${dialogueIndex}`}
+                                      src={meta.splash}
+                                      alt={currentLine.speaker}
+                                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-amber-500/40 shadow-md shrink-0"
+                                      referrerPolicy="no-referrer"
+                                    />
+                                  ) : (
+                                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#1a1a1a] flex items-center justify-center text-2xl border-2 border-white/10 shrink-0">
+                                      {meta.emoji}
+                                    </div>
+                                  )}
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs sm:text-sm font-black text-amber-400 uppercase tracking-wide">
+                                        {currentLine.speaker}
+                                      </span>
+                                      <span className="text-[10px] font-mono text-white/40">
+                                        Реплика {dialogueIndex + 1} / {activeDialogue.length}
+                                      </span>
+                                    </div>
+                                    <div className="mt-1 h-1 w-24 bg-[#1a1a1a] rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full bg-amber-500 transition-all duration-300"
+                                        style={{ width: `${((dialogueIndex + 1) / activeDialogue.length) * 100}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="w-full flex-1 p-5 sm:p-6 bg-[#0a0a0a] rounded-3xl border border-white/5 relative flex items-center">
+                                  <p className="text-white/90 text-sm sm:text-base font-mono leading-relaxed italic">
+                                    "{currentLine.text}"
+                                  </p>
+                                </div>
+                              </>
+                            )}
                           </div>
                         );
                       })()
@@ -542,15 +653,15 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
                         <ChevronLeft className="w-4 h-4" /> Назад
                       </button>
                       <button
-                        onClick={() => setDialogueIndex((selectedStage.dialogue?.length || 1) - 1)}
-                        disabled={showFullDialogueLog || dialogueIndex === (selectedStage.dialogue?.length || 1) - 1}
+                        onClick={() => setDialogueIndex(activeDialogue.length - 1)}
+                        disabled={showFullDialogueLog || dialogueIndex === activeDialogue.length - 1}
                         className="px-3 py-2 bg-[#1a1a1a] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed text-white/70 font-mono rounded-xl text-xs transition-all"
                       >
                         Пропустить
                       </button>
                     </div>
 
-                    {dialogueIndex < (selectedStage.dialogue.length - 1) && !showFullDialogueLog ? (
+                    {dialogueIndex < (activeDialogue.length - 1) && !showFullDialogueLog ? (
                       <button
                         onClick={() => setDialogueIndex(prev => prev + 1)}
                         className="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl uppercase tracking-wider transition-all flex items-center gap-1 shadow-lg shadow-blue-500/20"
@@ -560,10 +671,10 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
                       </button>
                     ) : (
                       <button
-                        onClick={() => completeNonBattleStage(selectedStage)}
+                        onClick={() => finishDialogue(selectedStage)}
                         className="px-6 py-2.5 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-black text-xs sm:text-sm rounded-2xl uppercase tracking-wider transition-all flex items-center gap-1 shadow-lg shadow-green-500/20"
                       >
-                        <span>Завершить и Получить Награду</span>
+                        <span>{dialoguePhase === 'completion' ? 'Завершить этап' : selectedStage.type === 'BATTLE' ? 'Перейти к бою' : selectedStage.type === 'RIDDLE' ? 'Перейти к загадке' : 'Завершить и Получить Награду'}</span>
                         <CheckCircle2 className="w-4 h-4" />
                       </button>
                     )}
@@ -572,7 +683,7 @@ export default function StoryMenu({ profile, updateProfile, onBack, onStartStage
               )}
 
               {/* RIDDLE STAGE OVERLAY */}
-              {selectedStage.type === 'RIDDLE' && (
+              {selectedStage.type === 'RIDDLE' && !isDialogueActive && (
                 <div className="p-6 sm:p-8">
                   <div className="flex items-center gap-3 mb-2">
                     <HelpCircle className="w-6 h-6 text-purple-400" />
