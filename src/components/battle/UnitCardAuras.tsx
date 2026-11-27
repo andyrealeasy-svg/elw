@@ -1031,3 +1031,172 @@ export const ZephyrMirrorAura: React.FC<{ unit: Combatant; isDead: boolean }> = 
   );
 });
 
+// 22. Alaric: Sacred Vow, Faith Debt Stacks & Covenant Sanctuary Aura
+const ALARIC_FAITH_PIPS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+export const AlaricSanctuaryAura: React.FC<{ unit: Combatant; isDead: boolean }> = React.memo(({ unit, isDead }) => {
+  if (isDead || unit.isEnemy) return null;
+  const isAlaric = unit.id === 'alaric';
+  const vowTurns = unit.buffs.alaricVowTurns ?? 0;
+  const faithCount = unit.buffs.alaricFaithStacks?.length ?? 0;
+  const lastVowLeft = unit.buffs.alaricLastVowCharges ?? 2;
+  const covenantTurns = unit.buffs.alaricCovenantField?.turns ?? 0;
+  const c6ReserveReady = isAlaric && unit.constellation >= 6 && lastVowLeft <= 0 && !unit.buffs.alaricC6SaveUsed;
+
+  if (!isAlaric && vowTurns <= 0) return null;
+
+  const isPeakFaith = faithCount >= 7;
+  const isMidFaith = faithCount >= 3;
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        key={`alaric-sanctuary-${isAlaric ? 'self' : 'ally'}`}
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.05 }}
+        transition={{ duration: 0.25 }}
+        className="absolute -inset-1 sm:-inset-1.5 pointer-events-none rounded-xl sm:rounded-2xl z-30 select-none"
+      >
+        {/* Main Sanctuary / Vow Border */}
+        <div
+          className={cn(
+            "absolute inset-0 rounded-xl sm:rounded-2xl border-2 transition-all duration-300",
+            isAlaric && covenantTurns > 0
+              ? "border-yellow-300 shadow-[0_0_18px_rgba(253,224,71,0.75)] bg-amber-950/[0.16]"
+              : vowTurns > 0
+              ? "border-amber-400/90 shadow-[0_0_14px_rgba(245,158,11,0.62)] bg-amber-950/[0.12]"
+              : isPeakFaith
+              ? "border-yellow-400/80 shadow-[0_0_14px_rgba(250,204,21,0.45)]"
+              : "border-stone-400/50 shadow-[0_0_8px_rgba(214,211,209,0.22)]"
+          )}
+        />
+
+        {/* Architectural Gold Corner Brackets */}
+        <div className={cn("absolute -top-0.5 -left-0.5 w-2.5 h-2.5 border-t-2 border-l-2 rounded-tl-md", isPeakFaith || covenantTurns > 0 ? "border-yellow-200" : isMidFaith || vowTurns > 0 ? "border-amber-300" : "border-stone-300/70")} />
+        <div className={cn("absolute -top-0.5 -right-0.5 w-2.5 h-2.5 border-t-2 border-r-2 rounded-tr-md", isPeakFaith || covenantTurns > 0 ? "border-yellow-200" : isMidFaith || vowTurns > 0 ? "border-amber-300" : "border-stone-300/70")} />
+        {isAlaric && (
+          <>
+            <div className={cn("absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 border-b-2 border-l-2 rounded-bl-md", isPeakFaith || covenantTurns > 0 ? "border-yellow-200" : isMidFaith ? "border-amber-300" : "border-stone-300/70")} />
+            <div className={cn("absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 border-b-2 border-r-2 rounded-br-md", isPeakFaith || covenantTurns > 0 ? "border-yellow-200" : isMidFaith ? "border-amber-300" : "border-stone-300/70")} />
+          </>
+        )}
+
+        {/* Covenant Active Inner Halo */}
+        {isAlaric && covenantTurns > 0 && (
+          <div className="absolute -inset-0.5 rounded-xl sm:rounded-2xl border border-amber-200/80 anim-subtle-pulse" />
+        )}
+
+        {/* Alaric: Compact 8-Pip Faith Debt Micro-Bar + Status Pill */}
+        {isAlaric ? (
+          <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-[2px] px-1.5 py-[2px] rounded-lg bg-[#1c1408]/95 border border-amber-400 shadow-md whitespace-nowrap z-40">
+            <div className="flex items-center gap-[2px]">
+              {ALARIC_FAITH_PIPS.map((idx) => (
+                <span
+                  key={idx}
+                  className={cn(
+                    "w-1.5 h-[3px] rounded-full transition-colors duration-200",
+                    idx < faithCount
+                      ? idx >= 6
+                        ? "bg-yellow-200 shadow-[0_0_4px_rgba(254,240,138,0.9)]"
+                        : "bg-amber-400"
+                      : "bg-stone-700/80"
+                  )}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-1 text-[7px] sm:text-[7.5px] font-black text-amber-200 uppercase leading-none">
+              <span className={isPeakFaith ? "text-yellow-200" : "text-amber-300"}>⚖️ {faithCount}/8</span>
+              <span className="text-stone-500">•</span>
+              <span className={lastVowLeft > 0 ? "text-emerald-300" : c6ReserveReady ? "text-yellow-300" : "text-rose-300"}>
+                {c6ReserveReady ? 'C6🛡️' : `✝️${lastVowLeft}/2`}
+              </span>
+            </div>
+          </div>
+        ) : vowTurns > 0 ? (
+          <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#1c1408]/95 border border-amber-400/85 text-[7.5px] font-black text-amber-200 uppercase shadow-md whitespace-nowrap z-40">
+            <span>🛡️</span>
+            <span>ОБЕТ · 35%</span>
+          </div>
+        ) : null}
+      </motion.div>
+    </AnimatePresence>
+  );
+});
+
+// 23. Miriel: Distorted Mirror & 3-Imprint Status Aura
+const MIRIEL_IMPRINT_PIPS = [0, 1, 2];
+
+export const MirielMirrorAura: React.FC<{ unit: Combatant; isDead: boolean }> = React.memo(({ unit, isDead }) => {
+  if (isDead || unit.isEnemy) return null;
+  const isMiriel = unit.id === 'miriel';
+  const mirrorTurns = unit.buffs.mirielMirrorTurns ?? 0;
+  const imprints = unit.buffs.mirielImprints ?? 0;
+  const expireTurns = unit.buffs.mirielImprintExpireTurns ?? 0;
+  const redirectedMarker = (unit.buffs.mirielRedirectedMarkerTurns ?? 0) > 0;
+
+  if (!isMiriel && !redirectedMarker) return null;
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        key={`miriel-mirror-${isMiriel ? 'self' : 'ally'}`}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.04 }}
+        transition={{ duration: 0.25 }}
+        className="absolute -inset-1 sm:-inset-1.5 pointer-events-none rounded-xl sm:rounded-2xl z-30 select-none"
+      >
+        <div
+          className={cn(
+            "absolute inset-0 rounded-xl sm:rounded-2xl border-2 transition-all duration-300",
+            isMiriel && imprints >= 3
+              ? "border-cyan-200 shadow-[0_0_18px_rgba(103,232,249,0.85)] bg-cyan-950/[0.18]"
+              : isMiriel && mirrorTurns > 0
+              ? "border-cyan-400/90 shadow-[0_0_14px_rgba(34,211,238,0.62)] bg-cyan-950/[0.12]"
+              : redirectedMarker
+              ? "border-sky-300/85 shadow-[0_0_12px_rgba(56,189,248,0.5)] bg-sky-950/[0.10]"
+              : "border-cyan-500/45 shadow-[0_0_8px_rgba(34,211,238,0.22)]"
+          )}
+        />
+        {isMiriel ? (
+          <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-[2px] px-1.5 py-[2px] rounded-lg bg-[#041824]/95 border border-cyan-400 shadow-md whitespace-nowrap z-40">
+            <div className="flex items-center gap-[3px]">
+              {MIRIEL_IMPRINT_PIPS.map((idx) => (
+                <span
+                  key={idx}
+                  className={cn(
+                    "w-2 h-[3px] rounded-full transition-colors duration-200",
+                    idx < imprints
+                      ? imprints >= 3
+                        ? "bg-white shadow-[0_0_5px_rgba(165,243,252,0.95)]"
+                        : "bg-cyan-300"
+                      : "bg-slate-700/85"
+                  )}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-1 text-[7px] sm:text-[7.5px] font-black text-cyan-200 uppercase leading-none">
+              <span className={imprints >= 3 ? "text-white" : "text-cyan-300"}>
+                🪞 {imprints}/3{imprints >= 3 && expireTurns > 0 ? ` (${expireTurns}х)` : ''}
+              </span>
+              {mirrorTurns > 0 && (
+                <>
+                  <span className="text-slate-500">•</span>
+                  <span className="text-sky-200">{mirrorTurns}х</span>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#041824]/95 border border-cyan-400/85 text-[7.5px] font-black text-cyan-200 uppercase shadow-md whitespace-nowrap z-40">
+            <span>🪞</span>
+            <span>ОТРАЖЕНИЕ</span>
+          </div>
+        )}
+      </motion.div>
+    </AnimatePresence>
+  );
+});
+
+

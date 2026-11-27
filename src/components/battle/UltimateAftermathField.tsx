@@ -168,7 +168,7 @@ export const HofmannitaFieldEffectOverlay: React.FC<{
                 initial={{ opacity: 0.9, scale: 0.2 }}
                 animate={{ opacity: 0, scale: 1.7 }}
                 transition={{ duration: 0.48 }}
-                className="absolute top-[38%] left-1/2 -translate-x-1/2 w-[min(70vw,600px)] aspect-square rounded-full border-2 border-white/80 shadow-[0_0_28px_rgba(232,121,249,1)]"
+                className="absolute top-[38%] left-1/2 -translate-x-1/2 w-[300px] h-[300px] sm:w-[480px] sm:h-[480px] shrink-0 rounded-full border-2 border-white/80 shadow-[0_0_28px_rgba(232,121,249,1)]"
               />
             </>
           )}
@@ -830,6 +830,100 @@ export const UltimateAftermathField: React.FC<{
               </div>
             )}
 
+
+            {/* 16. ALARIC: Golden Stone Altar Covenant Shockwave */}
+            {aftermath.charId === 'alaric' && (
+              <div className="absolute inset-0">
+                <motion.div
+                  initial={{ scale: 0.25, opacity: 1 }}
+                  animate={{ scale: 2.4, opacity: 0 }}
+                  transition={{ duration: 0.85, ease: "easeOut" }}
+                  className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[560px] h-36 rounded-full border-4 border-amber-400 shadow-[0_0_30px_rgba(245,158,11,0.9)]"
+                />
+                <motion.div
+                  initial={{ scale: 0.2, opacity: 0.95 }}
+                  animate={{ scale: 1.9, opacity: 0 }}
+                  transition={{ duration: 0.7, delay: 0.08, ease: "easeOut" }}
+                  className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[400px] h-28 rounded-full border-2 border-amber-100"
+                />
+                <div className="absolute bottom-0 left-0 right-0 h-44 bg-gradient-to-t from-amber-950/55 via-amber-700/15 to-transparent" />
+                {/* Sweeping Sanctuary Floor Mandala + Flanking Monolith Spires */}
+                <motion.div
+                  initial={{ scale: 0.45, y: 20, opacity: 0.98 }}
+                  animate={{ scale: 1.45, y: -12, opacity: 0 }}
+                  transition={{ duration: 0.88, ease: "easeOut" }}
+                  className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[min(92vw,520px)] h-64 pointer-events-none"
+                >
+                  <svg viewBox="0 0 400 200" fill="none" className="w-full h-full">
+                    {/* Flanking Rising Monoliths */}
+                    <polygon points="48,200 72,38 96,72 86,200" fill="rgba(217,119,6,0.34)" stroke="#fbbf24" strokeWidth="2.5" />
+                    <polygon points="352,200 328,38 304,72 314,200" fill="rgba(217,119,6,0.34)" stroke="#fbbf24" strokeWidth="2.5" />
+                    {/* Central Hexagonal Altar Seal & Verdict Spire */}
+                    <polygon points="200,18 268,58 268,148 200,188 132,148 132,58" stroke="#fde68a" strokeWidth="3.5" fill="rgba(245,158,11,0.22)" />
+                    <path d="M200 12L218 100L200 192L182 100Z" fill="rgba(255,251,235,0.45)" stroke="#fffbeb" strokeWidth="2.5" />
+                    <line x1="126" y1="82" x2="274" y2="82" stroke="#fde68a" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                </motion.div>
+                <motion.div
+                  initial={{ scale: 0.75, y: 12, opacity: 0 }}
+                  animate={{ scale: [0.9, 1.15, 1.2], y: -26, opacity: [0, 1, 0] }}
+                  transition={{ duration: 0.85, ease: "easeOut" }}
+                  className="absolute bottom-24 left-1/2 -translate-x-1/2 text-xl sm:text-3xl font-black italic tracking-[0.26em] text-amber-100 whitespace-nowrap [text-shadow:0_0_20px_rgba(245,158,11,0.95)]"
+                >
+                  ЗАВЕТ ВЕРЫ
+                </motion.div>
+              </div>
+            )}
+
+            {/* 17. MIRIEL: Converging Cryo Mirror Prism & Shattered Horizon */}
+            {aftermath.charId === 'miriel' && (
+              <div className="absolute inset-0">
+                <motion.div
+                  initial={{ scale: 0.25, opacity: 1 }}
+                  animate={{ scale: 2.35, opacity: 0 }}
+                  transition={{ duration: 0.85, ease: "easeOut" }}
+                  className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[540px] h-36 rounded-full border-4 border-cyan-300 shadow-[0_0_30px_rgba(34,211,238,0.9)]"
+                />
+                <motion.div
+                  initial={{ scale: 0.2, opacity: 0.95 }}
+                  animate={{ scale: 1.9, opacity: 0 }}
+                  transition={{ duration: 0.72, delay: 0.08, ease: "easeOut" }}
+                  className="absolute bottom-8 left-1/2 -translate-x-1/2 w-[380px] h-28 rounded-full border-2 border-sky-100"
+                />
+                <div className="absolute bottom-0 left-0 right-0 h-44 bg-gradient-to-t from-cyan-950/60 via-sky-800/18 to-transparent" />
+                {/* Horizontal Glass-Fracture Shockline */}
+                <motion.div
+                  initial={{ scaleX: 0.15, opacity: 1 }}
+                  animate={{ scaleX: 1.15, opacity: 0 }}
+                  transition={{ duration: 0.7, ease: "easeOut" }}
+                  className="absolute bottom-10 left-4 right-4 h-[3px] bg-gradient-to-r from-transparent via-cyan-200 to-transparent shadow-[0_0_20px_rgba(165,243,252,0.95)]"
+                />
+                <motion.div
+                  initial={{ scale: 0.45, y: 20, opacity: 0.98 }}
+                  animate={{ scale: 1.45, y: -14, opacity: 0 }}
+                  transition={{ duration: 0.86, ease: "easeOut" }}
+                  className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[min(94vw,560px)] h-64 pointer-events-none"
+                >
+                  <svg viewBox="0 0 400 200" fill="none" className="w-full h-full">
+                    <polygon points="200,14 278,58 258,156 200,190 142,156 122,58" stroke="#a5f3fc" strokeWidth="3" fill="rgba(8,145,178,0.22)" />
+                    <path d="M72 34L200 100L328 34M72 166L200 100L328 166" stroke="#cffafe" strokeWidth="2.5" strokeLinecap="round" />
+                    <polygon points="88,68 118,56 106,88" fill="rgba(165,243,252,0.55)" stroke="#ffffff" strokeWidth="1.5" />
+                    <polygon points="312,68 282,56 294,88" fill="rgba(165,243,252,0.55)" stroke="#ffffff" strokeWidth="1.5" />
+                    <polygon points="96,144 128,132 114,162" fill="rgba(34,211,238,0.5)" stroke="#cffafe" strokeWidth="1.5" />
+                    <polygon points="304,144 272,132 286,162" fill="rgba(34,211,238,0.5)" stroke="#cffafe" strokeWidth="1.5" />
+                    <path d="M200 16L222 86L288 100L222 114L200 184L178 114L112 100L178 86Z" fill="rgba(207,250,254,0.5)" stroke="#ffffff" strokeWidth="2.2" />
+                  </svg>
+                </motion.div>
+                <motion.div
+                  initial={{ scale: 0.75, y: 12, opacity: 0 }}
+                  animate={{ scale: [0.9, 1.15, 1.2], y: -26, opacity: [0, 1, 0] }}
+                  transition={{ duration: 0.85, ease: "easeOut" }}
+                  className="absolute bottom-24 left-1/2 -translate-x-1/2 text-xl sm:text-3xl font-black italic tracking-[0.26em] text-cyan-100 whitespace-nowrap [text-shadow:0_0_20px_rgba(34,211,238,0.95)]"
+                >
+                  ЗАЗЕРКАЛЬЕ
+                </motion.div>
+              </div>
+            )}
 
           </motion.div>
         )}

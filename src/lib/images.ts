@@ -75,6 +75,8 @@ export const SPLASH_IMAGES: Record<string, string> = {
   vairen: 'https://i.postimg.cc/KzNZyM0Q/file-00000000074481f4afd6647193b4f595.png',
   hofmannita: 'https://i.postimg.cc/J0rsvMyP/photo-2026-10-16-16-09-52.jpg',
   cmh: 'https://i.postimg.cc/Kz7YFzdS/photo-2026-10-16-19-03-41.jpg',
+  alaric: 'https://i.postimg.cc/jSfvfnPY/file-0000000050808243a4d1dfc756982298.png',
+  miriel: 'https://i.postimg.cc/VvRqnLxK/file-00000000ea088243a82ef0a408b72723.png',
   vkusno_collab: 'https://i.postimg.cc/HxPRwDs2/file-00000000bdd081f48ea261edb91ea559.png',
 };
 

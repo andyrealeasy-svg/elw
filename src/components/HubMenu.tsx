@@ -19,6 +19,8 @@ interface Props {
   onForceSyncCloud?: () => Promise<{ success: boolean; message: string }>;
   onForceLoadCloud?: () => Promise<{ success: boolean; message: string }>;
   onImportTransferCode?: (code: string) => Promise<{ success: boolean; message: string }>;
+  initialTab?: 'OVERVIEW' | 'DAILIES' | 'DUNGEONS' | 'ACHIEVEMENTS' | 'SHOP' | 'EVENTS' | 'EXPEDITIONS' | null;
+  onTabApplied?: () => void;
 }
 
 export default function HubMenu({ 
@@ -31,7 +33,9 @@ export default function HubMenu({
   onRestoreBackup,
   onForceSyncCloud,
   onForceLoadCloud,
-  onImportTransferCode
+  onImportTransferCode,
+  initialTab,
+  onTabApplied
 }: Props) {
   const [showTutorial, setShowTutorial] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
@@ -400,8 +404,15 @@ export default function HubMenu({
 
   
   
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'DAILIES' | 'DUNGEONS' | 'ACHIEVEMENTS' | 'SHOP' | 'EVENTS' | 'EXPEDITIONS'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'DAILIES' | 'DUNGEONS' | 'ACHIEVEMENTS' | 'SHOP' | 'EVENTS' | 'EXPEDITIONS'>(initialTab || 'OVERVIEW');
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+      onTabApplied?.();
+    }
+  }, [initialTab, onTabApplied]);
   const [goldExpRuns, setGoldExpRuns] = useState<Record<string, number>>({ GOLD: 1, EXP: 1 });
 
   const [promoCode, setPromoCode] = useState('');
@@ -1394,8 +1405,8 @@ export default function HubMenu({
             )}
 
             {activeTab === 'EVENTS' && (
-               <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-4 pb-8">
-                  <h2 className="text-2xl font-bold mb-6 flex items-center gap-2"><Calendar className="text-purple-400"/> Временные События</h2>
+               <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-2 pb-10">
+                  <h2 className="text-2xl font-bold mb-5 flex items-center gap-2"><Calendar className="text-purple-400"/> Временные События</h2>
                   <EventsMenu profile={profile} updateProfile={updateProfile} setRoute={setRoute} />
                </div>
             )}

@@ -29,6 +29,8 @@ import {
   AurumGoldAura,
   ZephyrMirrorAura,
   LioraCardAura,
+  AlaricSanctuaryAura,
+  MirielMirrorAura,
 } from './UnitCardAuras';
 import { EffectsOverlay } from '../EffectsOverlay';
 
@@ -120,6 +122,8 @@ export const UnitCard: React.FC<UnitCardProps> = React.memo(({
       <KronaTimeAura unit={unit} isDead={isDead} />
       <AurumGoldAura unit={unit} isDead={isDead} />
       <ZephyrMirrorAura unit={unit} isDead={isDead} />
+      <AlaricSanctuaryAura unit={unit} isDead={isDead} />
+      <MirielMirrorAura unit={unit} isDead={isDead} />
 
       {/* Upper Splashart Wrapper */}
       <div className="relative w-full aspect-[1.15] sm:aspect-square rounded-t-[6px] sm:rounded-t-[10px] overflow-hidden bg-[#111111]/60 flex-shrink-0">
@@ -263,6 +267,129 @@ export const UnitCard: React.FC<UnitCardProps> = React.memo(({
             {unit.id === 'krona' && <div className="text-[7px] bg-cyan-950 text-cyan-200 font-bold rounded-sm px-0.5 border border-cyan-400/60" title="Хроно-вектор">⏳</div>}
             {unit.id === 'aurum' && <div className="text-[7px] bg-amber-950 text-amber-200 font-bold rounded-sm px-0.5 border border-yellow-500/60" title="Осколки роскоши">🪙</div>}
             {unit.id === 'zephyr' && <div className="text-[7px] bg-purple-950 text-purple-200 font-bold rounded-sm px-0.5 border border-purple-400/60" title="Зеркальная призма">🪞</div>}
+            {unit.id === 'alaric' && <div className="text-[7px] bg-amber-950 text-amber-200 font-black rounded-sm px-0.5 border border-amber-400/70" title={`Долг веры: ${unit.buffs.alaricFaithStacks?.length || 0}/8`}>⚖️{unit.buffs.alaricFaithStacks?.length || 0}/8</div>}
+            {(unit.buffs.alaricVowTurns ?? 0) > 0 && <div className="text-[7px] bg-stone-900 text-amber-200 font-bold rounded-sm px-0.5 border border-amber-400/60" title={`Священный обет: ${unit.buffs.alaricVowTurns} х.`}>🛡️{unit.buffs.alaricVowTurns}</div>}
+            {unit.id === 'alaric' && (unit.buffs.alaricCovenantField?.turns ?? 0) > 0 && <div className="text-[7px] bg-yellow-900 text-yellow-100 font-black rounded-sm px-0.5 border border-yellow-300/70 animate-pulse" title={`Поле Завета: ${unit.buffs.alaricCovenantField?.turns} х.`}>🏛️{unit.buffs.alaricCovenantField?.turns}</div>}
+            {unit.id === 'alaric' && unit.constellation >= 6 && unit.buffs.alaricLastVowCharges === 0 && !unit.buffs.alaricC6SaveUsed && <div className="text-[7px] bg-amber-800 text-yellow-100 font-black rounded-sm px-0.5 border border-yellow-200" title="C6: резервное спасение 20% HP готово">C6🛡️</div>}
+            {unit.id === 'miriel' && (unit.buffs.mirielMirrorTurns ?? 0) > 0 && <div className="text-[7px] bg-cyan-950 text-cyan-200 font-black rounded-sm px-0.5 border border-cyan-400/70" title={`Искажённое зеркало: ${unit.buffs.mirielMirrorTurns} х.`}>🪞{unit.buffs.mirielMirrorTurns}х</div>}
+            {(unit.buffs.mirielCryoResStacks ?? 0) > 0 && (unit.buffs.mirielCryoResTurns ?? 0) > 0 && <div className="text-[7px] bg-cyan-950 text-cyan-200 font-bold rounded-sm px-0.5 border border-cyan-400/60" title={`Крио RES -${Math.min((unit.buffs.mirielCryoResPerStack || 4) >= 6 ? 18 : 12, (unit.buffs.mirielCryoResStacks || 0) * (unit.buffs.mirielCryoResPerStack || 4))}%`}>❄️-{Math.min((unit.buffs.mirielCryoResPerStack || 4) >= 6 ? 18 : 12, (unit.buffs.mirielCryoResStacks || 0) * (unit.buffs.mirielCryoResPerStack || 4))}%</div>}
+            {(unit.buffs.mirielDistortionTurns ?? 0) > 0 && <div className="text-[7px] bg-sky-900 text-cyan-100 font-bold rounded-sm px-0.5 border border-sky-300/60" title={`Искажение (C4): +10% Cryo урона (${unit.buffs.mirielDistortionTurns} х.)`}>🌀+10%</div>}
+            {(unit.buffs.mirielFragileTurns ?? 0) > 0 && <div className="text-[7px] bg-slate-900 text-sky-200 font-bold rounded-sm px-0.5 border border-sky-400/60" title="Хрупкое отражение (C5): -20% урона, без Отпечатка">💥Хрупк</div>}
+            {(unit.buffs.mirielLastEchoTurns ?? 0) > 0 && <div className="text-[7px] bg-cyan-800 text-white font-black rounded-sm px-0.5 border border-cyan-200 animate-pulse" title="Последнее эхо (C6): следующая атака будет перенаправлена">🪞Эхо</div>}
+            {(unit.buffs.echoOathStacks ?? 0) > 0 && (
+              <div
+                className={cn(
+                  "text-[7px] font-black rounded-sm px-0.5 border",
+                  (unit.buffs.echoOathStacks ?? 0) >= 5
+                    ? "bg-amber-700 text-yellow-100 border-yellow-300 animate-pulse"
+                    : "bg-stone-900 text-amber-300 border-amber-500/60"
+                )}
+                title={`Клятва, пережившая вечность: ${unit.buffs.echoOathStacks}/5 (+${(unit.buffs.echoOathDefPctPerStack || 0) * (unit.buffs.echoOathStacks || 0)}% DEF, ${unit.buffs.echoOathTurns || 0} х.)`}
+              >
+                🛡️К:{unit.buffs.echoOathStacks}/5
+              </div>
+            )}
+            {(unit.buffs.echoMirrorStacks ?? 0) > 0 && (unit.buffs.echoMirrorTurns ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-cyan-950 text-cyan-200 border-cyan-400/70"
+                title={`След на холодном стекле: ${unit.buffs.echoMirrorStacks}/3 (+${(unit.buffs.echoMirrorCryoPerStack || 0) * (unit.buffs.echoMirrorStacks || 0)}% Крио урона, ${unit.buffs.echoMirrorTurns || 0} х.)`}
+              >
+                🪞+{(unit.buffs.echoMirrorCryoPerStack || 0) * (unit.buffs.echoMirrorStacks || 0)}%
+              </div>
+            )}
+            {(unit.buffs.echoFlowerGardenStacks ?? 0) > 0 && (unit.buffs.echoFlowerGardenTurns ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-sky-950 text-sky-200 border-sky-400/70"
+                title={`Сад вечного прилива: ${unit.buffs.echoFlowerGardenStacks}/3 (+${(unit.buffs.echoFlowerGardenBonusPerStack || 0) * (unit.buffs.echoFlowerGardenStacks || 0)}% Элем. урона, ${unit.buffs.echoFlowerGardenTurns || 0} х.)`}
+              >
+                🌊+{(unit.buffs.echoFlowerGardenBonusPerStack || 0) * (unit.buffs.echoFlowerGardenStacks || 0)}%
+              </div>
+            )}
+            {(unit.buffs.soloPartTurns ?? 0) > 0 && (unit.buffs.soloPartSingleDmgPct ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-purple-950 text-purple-200 border-purple-400/70"
+                title={`Сольная партия: +${unit.buffs.soloPartSingleDmgPct}% урона одиночных атак и +${unit.buffs.soloPartDebuffDmgPct || 6}% по целям с дебаффом (${unit.buffs.soloPartTurns} х.)`}
+              >
+                🎻+{unit.buffs.soloPartSingleDmgPct}%
+              </div>
+            )}
+            {(unit.buffs.echoInterceptTurns ?? 0) > 0 && (unit.buffs.echoInterceptDmgPct ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-violet-950 text-violet-200 border-violet-400/70"
+                title={`Перехват: +${unit.buffs.echoInterceptDmgPct}% урона${unit.buffs.echoInterceptPersonal ? ' и +8% Электро урона мега-атакам' : ''} (${unit.buffs.echoInterceptTurns} х.)`}
+              >
+                ⚡+{unit.buffs.echoInterceptDmgPct}%
+              </div>
+            )}
+            {(unit.buffs.echoSignalTurns ?? 0) > 0 && (unit.buffs.echoSignalStacks ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-indigo-950 text-indigo-200 border-indigo-400/70"
+                title={`Непрерывная передача: ${unit.buffs.echoSignalStacks}/2 (+${(unit.buffs.echoSignalDmgPerStack || 0) * (unit.buffs.echoSignalStacks || 0)}% урона, ${unit.buffs.echoSignalTurns} х.)`}
+              >
+                📡+{((unit.buffs.echoSignalDmgPerStack || 0) * (unit.buffs.echoSignalStacks || 0))}%
+              </div>
+            )}
+            {(unit.buffs.echoSynapseTurns ?? 0) > 0 && (unit.buffs.echoSynapseStacks ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-purple-950 text-purple-200 border-purple-400/70"
+                title={`Синапс: ${unit.buffs.echoSynapseStacks}/3 (+${(unit.buffs.echoSynapseStacks || 0) * 5}% ATK, ${unit.buffs.echoSynapseTurns} х.)`}
+              >
+                🧠+{(unit.buffs.echoSynapseStacks || 0) * 5}%
+              </div>
+            )}
+            {(unit.buffs.echoInkOathTurns ?? 0) > 0 && (unit.buffs.echoInkOathActivePct ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-amber-950 text-amber-200 border-amber-400/70"
+                title={`Защищённая запись: +${unit.buffs.echoInkOathActivePct}% ATK${unit.buffs.echoInkOathGeoDmgBoost ? ` и +${unit.buffs.echoInkOathGeoDmgBoost}% Гео урона` : ''} (${unit.buffs.echoInkOathTurns} х.)`}
+              >
+                📜+{unit.buffs.echoInkOathActivePct}%
+              </div>
+            )}
+            {(unit.buffs.echoInkOathDmgRedTurns ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-stone-900 text-yellow-200 border-yellow-400/70"
+                title={`Клятва, оставленная чернилами: -8% получаемого урона (${unit.buffs.echoInkOathDmgRedTurns} х.)`}
+              >
+                🛡️-8%
+              </div>
+            )}
+            {(unit.buffs.echoHuntStacks ?? 0) > 0 && (
+              <div
+                className={cn(
+                  "text-[7px] font-black rounded-sm px-0.5 border",
+                  (unit.buffs.echoHuntStacks ?? 0) >= 3
+                    ? "bg-amber-800 text-amber-100 border-amber-300 animate-pulse"
+                    : "bg-emerald-950 text-emerald-200 border-emerald-400/70"
+                )}
+                title={`Охотничий инстинкт: ${unit.buffs.echoHuntStacks}/3 (+${(unit.buffs.echoHuntStacks || 0) * (unit.buffs.echoHuntAtkPctPerStack || 0)}% ATK${(unit.buffs.echoHuntStacks ?? 0) >= 3 ? `, след. атака +${unit.buffs.echoHuntExtraDmgPct || 40}% ATK` : ''})`}
+              >
+                🐾{unit.buffs.echoHuntStacks}/3
+              </div>
+            )}
+            {unit.id === 'fenris' && unit.buffs.echoHuntBeastBonusReady && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-lime-950 text-lime-200 border-lime-400/70"
+                title="Два следа на одной тропе: следующий удар Зверя нанесёт +12% урона"
+              >
+                🐺+12%
+              </div>
+            )}
+            {(unit.buffs.penitentVowBuffTurns ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-amber-950 text-amber-200 border-amber-400/70"
+                title={`Вериги Искупления: +15% ATK и +15% DEF (${unit.buffs.penitentVowBuffTurns} х.)`}
+              >
+                ⛓️+15%
+              </div>
+            )}
+            {(unit.buffs.frostGlassResDownTurns ?? 0) > 0 && (
+              <div
+                className="text-[7px] font-black rounded-sm px-0.5 border bg-cyan-950 text-cyan-200 border-cyan-300/70"
+                title={`Ледяное Зазеркалье: сопротивление снижено на 12% (${unit.buffs.frostGlassResDownTurns} х.)`}
+              >
+                ❄️-12%R
+              </div>
+            )}
           </div>
         </div>
       </div>

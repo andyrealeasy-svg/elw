@@ -8,6 +8,8 @@ export type StatBlock = {
   spd: number; // Speed determines how fast ATB fills
   critRate?: number;
   critDamage?: number;
+  baseAtk?: number;
+  baseDef?: number;
 };
 
 export type SkillType = "Attack" | "Skill1" | "Skill2";
@@ -46,6 +48,7 @@ export interface Combatant {
     atk?: number;
     pyroDmgBoost?: number;
     dendroDmgBoost?: number;
+    cryoDmgBoost?: number;
     echoPassiveDamagePercent?: number;
     echoPassiveDamageCondition?: 'always' | 'debuff' | 'aura';
     echoCinderAtkPerStack?: number;
@@ -100,6 +103,7 @@ export interface Combatant {
     skillDmg?: number;
     critDamage?: number;
     bossRushWeakTo?: Element[];
+    bossRushMechanic?: 'single_target' | 'freeze' | 'geo';
     hpBoost?: number;
     rainEchoStacks?: number;
     rainEcho4pc?: number;
@@ -155,6 +159,120 @@ export interface Combatant {
     cmhExtraActionPending?: boolean;
     cmhBassTurns?: number;
     cmhBassResDown?: number;
+    // Specific to Alaric (S-tier Geo Tank Support / Sub-DPS)
+    alaricFaithStacks?: Array<{ turns: number; fresh?: boolean }>;
+    alaricFaithProgress?: number;
+    alaricVowTurns?: number;
+    alaricVowOwnerUid?: string;
+    alaricVowFresh?: boolean;
+    alaricLastVowCharges?: number;
+    alaricC6SaveUsed?: boolean;
+    alaricC2HealUsedThisTurn?: boolean;
+    alaricCovenantField?: { turns: number; fresh?: boolean; atkPct: number; defPct: number };
+    alaricCovenantAtkDelta?: number;
+    alaricCovenantDefDelta?: number;
+    echoOathDefPctPerStack?: number;
+    echoOathUltBonusPct?: number;
+    echoOathPersonal?: boolean;
+    echoOathAlaricFaithDmgPerStack?: number;
+    echoOathBaseDef?: number;
+    echoOathDefBuffAmount?: number;
+    echoOathStacks?: number;
+    echoOathTurns?: number;
+    echoOathFresh?: boolean;
+    echoOathRedirectUsedThisTurn?: boolean;
+    echoOathUltConsumedPending?: boolean;
+    // Specific to Miriel (S-tier Cryo Control / Sub-DPS)
+    mirielMirrorTurns?: number;
+    mirielMirrorFresh?: boolean;
+    mirielImprints?: number;
+    mirielImprintExpireTurns?: number;
+    mirielImprintExpireFresh?: boolean;
+    mirielRedirectedEnemies?: Record<string, boolean>;
+    mirielCryoResStacks?: number;
+    mirielCryoResPerStack?: number;
+    mirielCryoResTurns?: number;
+    mirielDistortionTurns?: number;
+    mirielDistortionFresh?: boolean;
+    mirielFragileTurns?: number;
+    mirielLastEchoTurns?: number;
+    mirielC2HitThisTurn?: boolean;
+    mirielRedirectedMarkerTurns?: number;
+    // Specific to «Зеркало, помнящее прикосновение» Echo
+    echoMirrorCryoPerStack?: number;
+    echoMirrorStacks?: number;
+    echoMirrorTurns?: number;
+    echoMirrorFresh?: boolean;
+    echoMirrorPersonal?: boolean;
+    // Specific to «Там, где цветы помнят море» Echo
+    echoFlowerGardenBasePerStack?: number;
+    echoFlowerGardenPersonal?: boolean;
+    echoFlowerGardenStacks?: number;
+    echoFlowerGardenBonusPerStack?: number;
+    echoFlowerGardenTurns?: number;
+    echoFlowerGardenFresh?: boolean;
+    // Specific to «Аплодисменты в пустом зале» Echo (Maestro) & Сольная партия
+    electroDmgBoost?: number;
+    echoApplauseSingleTargetPct?: number;
+    echoApplauseDebuffDmgPct?: number;
+    echoApplauseMaestroCritRate?: number;
+    soloPartSingleDmgPct?: number;
+    soloPartDebuffDmgPct?: number;
+    soloPartTurns?: number;
+    soloPartFresh?: boolean;
+    frostGlassAtbGainPending?: number;
+    // Specific to «За пределами протокола» Echo (Selva) & Перехват
+    echoInterceptDmgPct?: number;
+    echoInterceptPersonal?: boolean;
+    echoInterceptTurns?: number;
+    echoInterceptFresh?: boolean;
+    // Specific to «Эхо за пределами сигнала» Echo (Neuron) & Синапс
+    echoSignalDmgPerStack?: number;
+    echoSignalStacks?: number;
+    echoSignalTurns?: number;
+    echoSignalFresh?: boolean;
+    echoSignalElectroDmgBoost?: number;
+    echoSignalPersonal?: boolean;
+    echoSynapseStacks?: number;
+    echoSynapseTurns?: number;
+    echoSynapseFresh?: boolean;
+    echoSynapseBaseAtk?: number;
+    echoSynapseAtkBuffAmount?: number;
+    echoSignalLastActionId?: string;
+    // Specific to «Клятва, оставленная чернилами» Echo (Mo Yan) & Защищённая запись
+    echoInkOathAtkPct?: number;
+    echoInkOathGeoDmgBoost?: number;
+    echoInkOathMoYanPersonal?: boolean;
+    echoInkOathActivePct?: number;
+    echoInkOathTurns?: number;
+    echoInkOathFresh?: boolean;
+    echoInkOathBaseAtk?: number;
+    echoInkOathAtkDelta?: number;
+    echoInkOathDmgRedTurns?: number;
+    echoInkOathDmgRedFresh?: boolean;
+    echoCrystallizeShieldGained?: number;
+    echoInkOathTriggeredThisAction?: boolean;
+    // Specific to «Два следа на одной тропе» Echo (Fenris) & Охотничий инстинкт
+    echoHuntAtkPctPerStack?: number;
+    echoHuntExtraDmgPct?: number;
+    echoHuntPersonal?: boolean;
+    echoHuntStacks?: number;
+    echoHuntBaseAtk?: number;
+    echoHuntAtkDelta?: number;
+    echoHuntLastActionKey?: string;
+    echoHuntBeastBonusReady?: boolean;
+    echoHuntBeastBonusUsedThisTurn?: boolean;
+    echoHuntBeastBonusConsumingKey?: string;
+    // Specific to «Вериги Искупления» & «Ледяное Зазеркалье» artifact sets
+    penitentVow4pc?: number;
+    penitentVowUsedThisTurn?: boolean;
+    penitentVowBuffTurns?: number;
+    penitentVowBuffFresh?: boolean;
+    penitentVowAtkDelta?: number;
+    penitentVowDefDelta?: number;
+    frostGlass4pc?: number;
+    frostGlassAtbUsedThisTurn?: boolean;
+    frostGlassResDownTurns?: number;
     [key: string]: any;
   };
 }
@@ -191,9 +309,12 @@ export interface BattleState {
   cmhActionId?: string;
   lioraEchoCapture?: LioraEchoCapture;
   lioraEchoReplay?: boolean;
+  alaricRedirectDamage?: boolean;
+  mirielCounterDamage?: boolean;
+  fenrisSource?: 'hunter' | 'beast';
 }
 
-export type GameRoute = 'HUB' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'ROSTER' | 'GACHA' | 'ECHO_GACHA' | 'EVENT_GACHA' | 'BP' | 'ABYSS' | 'DUNGEON' | 'META' | 'ARTIFACT_DUNGEON_SELECTOR' | 'STORY' | 'MAP' | 'BOSS_RUSH_MENU' | 'DISTORTION' | 'TRAINING_SETUP' | { type: 'TRAINING_BATTLE', teamIds: string[], aura: Element | null, attacksEnabled: boolean, attackPower: number, attackSpeed: number } | { type: 'DISTORTION_BATTLE', stage: number, distortionBuffIds: string[], teamSlots: { charId: string; usePlayerBuild: boolean }[] } | { type: 'BOSS_RUSH_BATTLE', stage: number, teams: string[][] } | { type: 'GLITCH_BATTLE', sectorId: number, level: number, name: string, rewardGems: number, rewardGold: number } | { type: 'TRIAL_BATTLE', trialId: number, title: string, rewardGems: number, rewardGold: number, rewardEventCurrency?: number, team?: string[], isTestRun?: boolean, testId?: string };
+export type GameRoute = 'HUB' | 'BATTLE' | 'VICTORY' | 'DEFEAT' | 'ROSTER' | 'GACHA' | 'ECHO_GACHA' | 'EVENT_GACHA' | 'BP' | 'ABYSS' | 'DUNGEON' | 'META' | 'ARTIFACT_DUNGEON_SELECTOR' | 'STORY' | 'MAP' | 'BOSS_RUSH_MENU' | 'DISTORTION' | 'TRAINING_SETUP' | { type: 'TRAINING_BATTLE', teamIds: string[], aura: Element | null, attacksEnabled: boolean, attackPower: number, attackSpeed: number } | { type: 'DISTORTION_BATTLE', stage: number, distortionBuffIds: string[], teamSlots: { charId: string; usePlayerBuild: boolean }[] } | { type: 'BOSS_RUSH_BATTLE', stage: number, teams: string[][] } | { type: 'GLITCH_BATTLE', sectorId: number, level: number, name: string, rewardGems: number, rewardGold: number } | { type: 'TRIAL_BATTLE', trialId: number, title: string, rewardGems: number, rewardGold: number, rewardExp?: number, rewardEventCurrency?: number, team?: string[], isTestRun?: boolean, testId?: string };
 
 export type ArtifactSlot = "flower" | "plume" | "sands" | "goblet" | "circlet";
 export type StatType = "hp" | "atk" | "def" | "spd" | "critRate" | "critDamage";
@@ -241,7 +362,7 @@ export interface CharData {
   echoId?: string | null;
 }
 
-export type EchoStatType = 'hpPercent' | 'atkPercent' | 'defPercent' | 'atk' | 'critDamage';
+export type EchoStatType = 'hpPercent' | 'atkPercent' | 'defPercent' | 'atk' | 'def' | 'critRate' | 'critDamage' | 'spdPercent';
 
 export interface EchoInstance {
   id: string;
@@ -267,13 +388,20 @@ export interface EchoTemplate {
     valuesByResonance: number[];
     secondaryValuesByResonance?: number[];
     damageCondition?: 'always' | 'debuff' | 'aura';
+    statType?: EchoStatType;
   };
   elementalResonance?: {
     element: Element;
     description: string;
     hpPercent?: number;
+    atkPercent?: number;
+    defPercent?: number;
     pyroDamagePercent?: number;
     dendroDamagePercent?: number;
+    electroDamagePercent?: number;
+    critDamagePercent?: number;
+    conditionalDebuffDamagePercent?: number;
+    conditionalGeoDamagePercent?: number;
   };
   personalResonance?: {
     characterIds: string[];
@@ -283,6 +411,7 @@ export interface EchoTemplate {
     durationTurns?: number;
     skillName?: string;
     linkSkillId?: string;
+    faithDmgPerStackPercent?: number;
   };
   history: string;
   maxLevel: number;
@@ -367,6 +496,7 @@ export interface PlayerProfile {
   bossRushSeason4Claimed?: boolean; // Rewards for Boss Rush Season 4 (Update 1.4)
   bossRushSeason5Claimed?: boolean; // Rewards for Boss Rush Season 5 (Update 1.5)
   bossRushSeason6Claimed?: boolean;
+  bossRushSeason7Claimed?: boolean;
   lunarAbyssClaimed: number[]; // floors 9-12
   lunarAbyssResetTime: number; 
   achievements: Record<string, boolean>; // id -> claimed
@@ -379,6 +509,9 @@ export interface PlayerProfile {
   gachaPityGCMH?: number;
   echoGachaPityS?: number;
   echoGachaPityA?: number;
+  echoGachaGuaranteed?: boolean;
+  standardEchoGachaPityS?: number;
+  standardEchoGachaPityA?: number;
   distortionProgress?: {
     level: number;
     currentExp: number;

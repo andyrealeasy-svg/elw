@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PlayerProfile } from '../types';
-import { CheckCircle2, Coffee, Gem, Gift, Map, Music2, Sparkles, Swords } from 'lucide-react';
+import { CheckCircle2, Compass, Eye, Gem, Gift, Mail, Sparkles, Swords } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { getCharSplash, characterBlueprints } from '../data';
 import EidoliaEvents, { EidoliaEventId } from './EidoliaEvents';
@@ -11,42 +11,71 @@ interface Props {
   setRoute: (r: any) => void;
 }
 
+type EventsSubTab = EidoliaEventId | 'TESTRUN' | 'UPDATE' | 'LOGIN';
+
+const VALID_SUB_TABS: EventsSubTab[] = [
+  'POST_LETTER',
+  'SHIFTING_STREET',
+  'MARBLE_GAZE',
+  'TESTRUN',
+  'UPDATE',
+  'LOGIN'
+];
+
 export default function EventsMenu({ profile, updateProfile, setRoute }: Props) {
-  const [subTab, setSubTab] = useState<EidoliaEventId | 'TESTRUN' | 'UPDATE' | 'LOGIN'>('LIORA_ROUTE');
+  const [subTab, setSubTab] = useState<EventsSubTab>(() => {
+    try {
+      const saved = localStorage.getItem('ed_events_subtab_v21') as EventsSubTab | null;
+      if (saved && VALID_SUB_TABS.includes(saved)) return saved;
+    } catch {
+      // ignore storage access issues
+    }
+    return 'POST_LETTER';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ed_events_subtab_v21', subTab);
+    } catch {
+      // ignore storage access issues
+    }
+  }, [subTab]);
+
   // Dates & Checks
   const todayStr = new Date().toISOString().split('T')[0];
 
   // Helper getters
   const eventsData = profile.events || {};
-  // EVENT: TEST RUN (BANNER 2.0 SYNERGY SQUADS)
+  const clearedPost230Combats: string[] = eventsData.post230Combats || [];
+  // EVENT: TEST RUN (BANNER 2.1 SYNERGY SQUADS)
   const testRuns = [
     {
-      id: 'test_liora',
-      char: 'liora',
-      title: 'Лиора',
-      desc: 'Лиора прикрывает отряд, Кайрен и Снежана замедляют врагов, Нереус поддерживает темп',
-      team: ['liora', 'kairen', 'nereus', 'snezhana']
+      id: 'test_alaric',
+      char: 'alaric',
+      title: 'Аларик',
+      desc: 'Аларик перенаправляет урон и копит «Долг веры», Керн усиливается от защиты и поля Завета, Лиора и Снежана поддерживают отряд',
+      team: ['alaric', 'kern', 'liora', 'snezhana']
     },
     {
-      id: 'test_selina',
-      char: 'selina',
-      title: 'Селина',
-      desc: 'Селина накапливает Угли Розы, Вайрен и Авелин создают Цветение, CMH набирает биты для FULL RAVE',
-      team: ['selina', 'cmh', 'vairen', 'aveline']
+      id: 'test_miriel',
+      char: 'miriel',
+      title: 'Мириэль',
+      desc: 'Мириэль перенаправляет атаки зеркалом, режет Cryo RES и копит Отпечатки для ультимейта под крио-комбо Кайрена, Снежаны и защиты Лиоры',
+      team: ['miriel', 'kairen', 'snezhana', 'liora']
     },
     {
-      id: 'test_asher',
-      char: 'asher',
-      title: 'Ашер',
-      desc: 'Готка копит марионеток для взрыва, Вайрен и Авелин усиливают Дендро-цепочки, Ашер защищает отряд',
-      team: ['asher', 'gotka', 'vairen', 'aveline']
+      id: 'test_aveline',
+      char: 'aveline',
+      title: 'Авелин',
+      desc: 'Авелин раскрывает «Лазурный сад» и усиливает элементальный урон отряда ультимейтом с Отголоском, поддерживая реакции Вайрена, Селины и Лиоры',
+      team: ['aveline', 'vairen', 'selina', 'liora']
     },
     {
-      id: 'test_cyrus',
-      char: 'cyrus',
-      title: 'Сайрус',
-      desc: 'Маэстро изолирует цель и ускоряет очередь, Сайрус исполняет метку, Рейвен и Вольта поддерживают натиск',
-      team: ['cyrus', 'raven', 'maestro', 'volta']
+      id: 'test_maestro',
+      char: 'maestro',
+      title: 'Маэстро',
+      desc: 'Маэстро накладывает «Метку Изоляции», ускоряет ATB союзников и открывает цели для залпов Сайруса, Рейвена и поддержки Вольты',
+      team: ['maestro', 'cyrus', 'raven', 'volta']
     }
   ];
 
@@ -83,30 +112,66 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-full select-none">
+    <div className="flex flex-col md:flex-row items-start rounded-3xl border border-white/10 bg-[#08080a] overflow-hidden select-none">
       {/* Sidebar */}
-      <div className="w-full md:w-64 lg:w-72 border-r border-white/5 bg-[#0a0a0a] p-4 flex flex-col gap-2 overflow-y-auto shrink-0 md:h-[calc(100vh-120px)] hide-scrollbar">
+      <div className="w-full md:w-56 lg:w-64 md:border-r border-b md:border-b-0 border-white/5 bg-[#0a0a0a] p-4 flex flex-col gap-2 shrink-0 md:sticky md:top-0">
         <h3 className="text-white/30 text-xs font-black uppercase tracking-widest mb-2 px-2">События</h3>
         
-        <button onClick={() => setSubTab('LIORA_ROUTE')} className={cn("flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left font-bold transition shrink-0", subTab === 'LIORA_ROUTE' ? "border-fuchsia-400/40 bg-fuchsia-950/40 text-white" : "border-white/5 bg-[#111111]/40 text-white/65 hover:bg-[#191919]")}>
-          <Sparkles className="h-5 w-5 shrink-0 text-fuchsia-300" />
-          <span className="min-w-0 flex-1"><span className="block text-[9px] font-black uppercase tracking-wider text-fuchsia-300">Сюжетное событие</span><span className="block text-xs">Маршрут без конечной точки</span></span>
-        </button>
-        <button onClick={() => setSubTab('POSTCARD')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'POSTCARD' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
-          <Map className="h-4 w-4 shrink-0 text-cyan-300" /> Открытка без адреса
-        </button>
-        <button onClick={() => setSubTab('STREET_MUSIC')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'STREET_MUSIC' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
-          <Music2 className="h-4 w-4 shrink-0 text-cyan-300" /> Мелодия на паузе
-        </button>
-        <button onClick={() => setSubTab('FIVE_MINUTES')} className={cn("flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition shrink-0", subTab === 'FIVE_MINUTES' ? "border-cyan-400/30 bg-cyan-950/30 text-white" : "border-white/5 text-white/60 hover:bg-white/5")}>
-          <Coffee className="h-4 w-4 shrink-0 text-cyan-300" /> Ещё пять минут
-        </button>
+        {[
+          {
+            id: 'POST_LETTER' as EidoliaEventId,
+            title: 'Почта без отправителя',
+            combatPrefix: 'post230_combat_letter',
+            icon: <Mail className="h-4 w-4 shrink-0 text-amber-300" />,
+            activeCls: 'border-amber-400/40 bg-amber-950/35 text-white'
+          },
+          {
+            id: 'SHIFTING_STREET' as EidoliaEventId,
+            title: 'Улица, которой нет на карте',
+            combatPrefix: 'post230_combat_street',
+            icon: <Compass className="h-4 w-4 shrink-0 text-cyan-300" />,
+            activeCls: 'border-cyan-400/40 bg-cyan-950/35 text-white'
+          },
+          {
+            id: 'MARBLE_GAZE' as EidoliaEventId,
+            title: 'Взгляд из мраморной галереи',
+            combatPrefix: 'post230_combat_gallery',
+            icon: <Eye className="h-4 w-4 shrink-0 text-rose-300" />,
+            activeCls: 'border-rose-400/45 bg-rose-950/40 text-white'
+          }
+        ].map((item) => {
+          const clearedCount = [1, 2, 3].filter((lvl) =>
+            clearedPost230Combats.includes(`${item.combatPrefix}_${lvl}`)
+          ).length;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setSubTab(item.id)}
+              className={cn(
+                'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-xs font-bold transition shrink-0 cursor-pointer',
+                subTab === item.id
+                  ? item.activeCls
+                  : 'border-white/5 bg-[#111111]/40 text-white/65 hover:bg-white/5'
+              )}
+            >
+              {item.icon}
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              {clearedCount === 3 ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              ) : (
+                <span className="text-[11px] font-mono tabular-nums text-white/40 shrink-0">
+                  {clearedCount}/3
+                </span>
+              )}
+            </button>
+          );
+        })}
 
         {/* TEST RUN */}
         <button 
           onClick={() => setSubTab('TESTRUN')} 
           className={cn(
-            "flex items-center gap-2 px-4 py-3 rounded-xl font-bold transition shrink-0", 
+            "flex items-center gap-2 px-4 py-3 rounded-xl font-bold transition shrink-0 cursor-pointer", 
             subTab === 'TESTRUN' ? "bg-amber-500/20 text-amber-300 shadow-lg border border-amber-500/30" : "text-white/50 hover:bg-[#1a1a1a]/50"
           )}
         >
@@ -119,15 +184,15 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
 
         <div className="h-px bg-white/10 w-full my-2"></div>
 
-        {/* UPDATE 2.0 */}
+        {/* UPDATE 2.1 */}
         <button 
           onClick={() => setSubTab('UPDATE')} 
           className={cn(
-            "flex items-center gap-2 px-4 py-3 rounded-xl font-bold transition shrink-0", 
-            subTab === 'UPDATE' ? "bg-emerald-600 text-white" : "text-white/50 hover:bg-[#1a1a1a]/50"
+            "flex items-center gap-2 px-4 py-3 rounded-xl font-bold transition shrink-0 cursor-pointer", 
+            subTab === 'UPDATE' ? "bg-gradient-to-r from-rose-700 to-red-700 text-white shadow-lg shadow-rose-950/40" : "text-white/50 hover:bg-[#1a1a1a]/50"
           )}
         >
-          <Gift className="w-4 h-4" /> Обновление 2.0
+          <Gift className="w-4 h-4" /> Обновление 2.1
         </button>
 
         {/* LOGIN 7 DAYS */}
@@ -143,12 +208,13 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 p-4 sm:p-6 lg:p-8 bg-black/40 overflow-y-auto relative h-[calc(100vh-160px)] md:h-[calc(100vh-120px)] hide-scrollbar">
-        {(subTab === 'LIORA_ROUTE' || subTab === 'POSTCARD' || subTab === 'STREET_MUSIC' || subTab === 'FIVE_MINUTES') && (
+      <div className="flex-1 min-w-0 w-full p-4 sm:p-6 lg:p-8 bg-black/40">
+        {(subTab === 'POST_LETTER' || subTab === 'SHIFTING_STREET' || subTab === 'MARBLE_GAZE') && (
           <EidoliaEvents
             eventId={subTab}
             profile={profile}
             updateProfile={updateProfile}
+            setRoute={setRoute}
           />
         )}
 
@@ -159,7 +225,7 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
           <div className="space-y-6 max-w-4xl mx-auto">
             <div className="bg-gradient-to-r from-amber-900/40 to-black border border-amber-500/30 rounded-3xl p-6 relative overflow-hidden">
                <h2 className="text-2xl sm:text-3xl font-black text-amber-400 uppercase tracking-tight flex items-center gap-3">
-                 <Swords className="w-8 h-8" /> Тестовый Забег (Баннеры 2.0)
+                 <Swords className="w-8 h-8" /> Тестовый Забег (Баннеры 2.1)
                </h2>
                <p className="text-sm text-white/60 mt-2 max-w-2xl leading-relaxed">
                  Испытайте персонажей текущих баннеров в сбалансированных синергетических отрядах на среднем уровне прокачки! Получите 50 Гемов за каждое первое прохождение.
@@ -232,44 +298,44 @@ export default function EventsMenu({ profile, updateProfile, setRoute }: Props) 
         )}
 
         {/* ======================================================== */}
-        {/* TAB: UPDATE 2.0 (800 GEMS)                              */}
+        {/* TAB: UPDATE 2.1 (800 GEMS)                              */}
         {/* ======================================================== */}
         {subTab === 'UPDATE' && (
           <div className="flex min-h-full flex-col items-center justify-start py-4 sm:py-6 w-full max-w-lg mx-auto">
-            <div className="w-full bg-[#0a0a0a] border border-emerald-500/30 rounded-3xl p-8 flex flex-col items-center text-center shadow-2xl relative overflow-hidden">
-              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500" />
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center mb-4">
-                <Gem className="h-7 w-7 text-emerald-300" />
+            <div className="w-full bg-gradient-to-b from-[#16080c] to-[#0a0709] border border-rose-500/35 rounded-3xl p-8 flex flex-col items-center text-center shadow-2xl relative overflow-hidden">
+              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-600 via-red-500 to-amber-400" />
+              <div className="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center mb-4">
+                <Gem className="h-7 w-7 text-rose-300" />
               </div>
-              <h2 className="text-2xl font-black text-white mb-2">Обновление 2.0</h2>
-              <p className="text-xs font-mono text-emerald-300 font-bold mb-3">«Город, которого не должно быть»</p>
-              <p className="text-sm text-white/60 mb-6 leading-relaxed">
-                Обновление 2.0 открывает путь в Эйдолию — город, чьи улицы меняются вместе с воспоминаниями. Пройдите историю Лиоры и исследуйте небольшие городские события. Заберите 800 Камней Истока в честь обновления!
+              <h2 className="text-2xl font-black text-white mb-1.5">Обновление 2.1</h2>
+              <p className="text-sm font-bold text-rose-300 mb-3">«Красный кардинал»</p>
+              <p className="text-sm text-white/65 mb-6 leading-relaxed">
+                Эхо белого здания и алый отзвук в мраморной галерее открыли три новых городских испытания Эйдолии — с маршрутом Ренна, блуждающей улицей Лиоры и зеркальными печатями Весперис. Заберите 800 Камней Истока в честь выхода версии 2.1!
               </p>
               
-              <div className="flex items-center gap-3 mb-8 bg-emerald-950/30 px-6 py-3 rounded-2xl border border-emerald-500/30">
-                 <Gem className="h-6 w-6 text-emerald-300" />
-                 <span className="text-2xl font-black text-emerald-300 font-mono tracking-widest">800</span>
+              <div className="flex items-center gap-3 mb-8 bg-rose-950/35 px-6 py-3 rounded-2xl border border-rose-500/30">
+                 <Gem className="h-6 w-6 text-rose-300" />
+                 <span className="text-2xl font-black text-rose-200 font-mono tabular-nums tracking-widest">800</span>
               </div>
               
               <button 
                 onClick={() => {
                   updateProfile(p => {
-                    if (p.events?.update20Claimed) return p;
+                    if (p.events?.update21Claimed) return p;
                     return ({
-                      ...p, gems: p.gems + 800, events: { ...p.events, update20Claimed: true }
+                      ...p, gems: p.gems + 800, events: { ...p.events, update21Claimed: true }
                     });
                   });
                 }}
-                disabled={profile.events?.update20Claimed}
+                disabled={profile.events?.update21Claimed}
                 className={cn(
                   "w-full py-3.5 rounded-2xl font-black uppercase tracking-widest text-xs transition cursor-pointer active:scale-95 shadow-lg", 
-                  profile.events?.update20Claimed
+                  profile.events?.update21Claimed
                     ? "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed" 
-                    : "bg-gradient-to-r from-emerald-400 to-teal-500 text-black hover:from-emerald-300 hover:to-teal-400 shadow-emerald-950/50"
+                    : "bg-gradient-to-r from-rose-500 via-red-500 to-rose-600 text-white hover:from-rose-400 hover:to-red-500 shadow-rose-950/60"
                 )}
               >
-                {profile.events?.update20Claimed
+                {profile.events?.update21Claimed
                   ? "Получено"
                   : <span className="inline-flex items-center justify-center gap-2"><Gem className="h-4 w-4" /> Получить 800</span>}
               </button>

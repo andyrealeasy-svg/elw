@@ -75,24 +75,102 @@
   will-change: transform, opacity;
 }
 
-/* Celestial bloom rotating floral mandala for Eternal Bloom */
+/* Celestial bloom rotating ring (pure GPU rotation, no scale thrashing) */
 @keyframes bloom-rotate-kf {
-  0% { transform: rotate3d(0, 0, 1, 0deg) scale(1); }
-  50% { transform: rotate3d(0, 0, 1, 180deg) scale(1.04); }
-  100% { transform: rotate3d(0, 0, 1, 360deg) scale(1); }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 .anim-bloom-rotate {
-  animation: bloom-rotate-kf 24s linear infinite;
+  animation: bloom-rotate-kf 22s linear infinite;
   will-change: transform;
-  transform-box: fill-box;
   transform-origin: center;
 }
 
 .cutscene-gpu-layer {
+  --cs-scale: 1;
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
-  perspective: 1000px;
-  will-change: opacity, transform;
+  will-change: opacity;
+}
+.cutscene-gpu-layer.cutscene-fast {
+  --cs-scale: 0.54;
+}
+
+@keyframes cutscene-backdrop-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes cutscene-bar-top-in {
+  0% { transform: translate3d(0, -44px, 0); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes cutscene-bar-bottom-in {
+  0% { transform: translate3d(0, 44px, 0); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes cutscene-card-in {
+  0% { transform: translate3d(0, -14px, 0) scale(0.94); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+@keyframes cutscene-title-pop {
+  0% { transform: translate3d(0, 0, 0) scale(0.8); opacity: 0; }
+  45% { transform: translate3d(0, 0, 0) scale(1.04); opacity: 0.96; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
+}
+@keyframes cutscene-pane-left {
+  0% { transform: translate3d(0, 0, 0) scaleY(0.72); opacity: 0; }
+  32% { transform: translate3d(-10px, 0, 0) scaleY(1); opacity: 0.9; }
+  78% { transform: translate3d(-44px, 0, 0) scaleY(1); opacity: 0.9; }
+  100% { transform: translate3d(-52px, 0, 0) scaleY(1); opacity: 0.35; }
+}
+@keyframes cutscene-pane-right {
+  0% { transform: translate3d(0, 0, 0) scaleY(0.72); opacity: 0; }
+  32% { transform: translate3d(10px, 0, 0) scaleY(1); opacity: 0.9; }
+  78% { transform: translate3d(44px, 0, 0) scaleY(1); opacity: 0.9; }
+  100% { transform: translate3d(52px, 0, 0) scaleY(1); opacity: 0.35; }
+}
+@keyframes cutscene-whiteout-flash {
+  0% { opacity: 0; }
+  26% { opacity: 0.68; }
+  100% { opacity: 0; }
+}
+
+.anim-cutscene-backdrop {
+  animation: cutscene-backdrop-in calc(0.15s * var(--cs-scale, 1)) ease-out forwards;
+}
+.anim-cutscene-bar-top {
+  animation: cutscene-bar-top-in calc(0.24s * var(--cs-scale, 1)) ease-out forwards;
+  will-change: transform, opacity;
+}
+.anim-cutscene-bar-bottom {
+  animation: cutscene-bar-bottom-in calc(0.24s * var(--cs-scale, 1)) ease-out forwards;
+  will-change: transform, opacity;
+}
+.anim-cutscene-card {
+  animation: cutscene-card-in calc(0.24s * var(--cs-scale, 1)) ease-out forwards;
+  will-change: transform, opacity;
+}
+.anim-cutscene-title {
+  animation: cutscene-title-pop calc(0.72s * var(--cs-scale, 1)) ease-out forwards;
+  will-change: transform, opacity;
+}
+.anim-cutscene-pane-left {
+  animation: cutscene-pane-left calc(0.8s * var(--cs-scale, 1)) ease-out forwards;
+  will-change: transform, opacity;
+}
+.anim-cutscene-pane-right {
+  animation: cutscene-pane-right calc(0.8s * var(--cs-scale, 1)) ease-out forwards;
+  will-change: transform, opacity;
+}
+.anim-cutscene-whiteout {
+  opacity: 0;
+  animation: cutscene-whiteout-flash calc(0.32s * var(--cs-scale, 1)) ease-out calc(0.68s * var(--cs-scale, 1)) forwards;
+  will-change: opacity;
+}
+
+.cutscene-bg-paused,
+.cutscene-bg-paused * {
+  animation-play-state: paused !important;
 }
 
 /* Golden stardust sparkle twinkle */
@@ -426,4 +504,173 @@
   animation: fortress-slam-kf 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
+
+/* Alaric Verdict Descending Judgment Cleave (GPU Compositor) */
+@keyframes alaric-verdict-cleave-kf {
+  0% { transform: translate3d(0, -28px, 0) scaleX(0.82) scaleY(0.3); opacity: 0; }
+  30% { transform: translate3d(0, 0, 0) scaleX(1.08) scaleY(1.14); opacity: 1; }
+  70% { transform: translate3d(0, 3px, 0) scaleX(1.04) scaleY(1.06); opacity: 0.92; }
+  100% { transform: translate3d(0, 12px, 0) scaleX(0.92) scaleY(1.22); opacity: 0; }
+}
+.anim-verdict-cleave {
+  animation: alaric-verdict-cleave-kf 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* Alaric Oath & Martyrdom Ascension (GPU Compositor) */
+@keyframes alaric-oath-ascend-kf {
+  0% { transform: translate3d(0, 18px, 0) scale(0.55); opacity: 0; }
+  32% { transform: translate3d(0, -2px, 0) scale(1.12); opacity: 1; }
+  72% { transform: translate3d(0, -6px, 0) scale(1.06); opacity: 0.92; }
+  100% { transform: translate3d(0, -16px, 0) scale(1.18); opacity: 0; }
+}
+.anim-oath-ascend {
+  animation: alaric-oath-ascend-kf 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* Alaric Altar Monumental Slam (GPU Compositor) */
+@keyframes alaric-altar-slam-kf {
+  0% { transform: translate3d(0, -34px, 0) scale(0.65); opacity: 0; }
+  28% { transform: translate3d(0, 2px, 0) scale(1.18); opacity: 1; }
+  68% { transform: translate3d(0, 0, 0) scale(1.08); opacity: 0.95; }
+  100% { transform: translate3d(0, 8px, 0) scale(1.26); opacity: 0; }
+}
+.anim-altar-slam {
+  animation: alaric-altar-slam-kf 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* Miriel Looking-Glass Portal & Fracture Animations (GPU Compositor Only) */
+@keyframes miriel-mirror-fracture-kf {
+  0% { transform: translate3d(0, 14px, 0) scale(0.45, 0.85); opacity: 0; }
+  28% { transform: translate3d(0, 0, 0) scale(1.06, 1.06); opacity: 1; }
+  72% { transform: translate3d(0, -2px, 0) scale(1, 1); opacity: 0.92; }
+  100% { transform: translate3d(0, -10px, 0) scale(1.12, 1.08); opacity: 0; }
+}
+.anim-mirror-fracture {
+  animation: miriel-mirror-fracture-kf 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+@keyframes miriel-shard-cleave-kf {
+  0% { transform: translate3d(-12px, -10px, 0) scale(0.45) rotate(-14deg); opacity: 0; }
+  30% { transform: translate3d(0, 0, 0) scale(1.14) rotate(0deg); opacity: 1; }
+  75% { transform: translate3d(2px, 2px, 0) scale(1.04) rotate(4deg); opacity: 0.9; }
+  100% { transform: translate3d(8px, 6px, 0) scale(1.22) rotate(10deg); opacity: 0; }
+}
+.anim-mirror-shard-cleave {
+  animation: miriel-shard-cleave-kf 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+@keyframes miriel-shatter-collapse-kf {
+  0% { transform: translate3d(0, 0, 0) scale(0.35) rotate(-10deg); opacity: 0; }
+  25% { transform: translate3d(0, 0, 0) scale(1.22) rotate(0deg); opacity: 1; }
+  65% { transform: translate3d(0, 0, 0) scale(1.08) rotate(3deg); opacity: 0.95; }
+  100% { transform: translate3d(0, 0, 0) scale(1.42) rotate(8deg); opacity: 0; }
+}
+.anim-mirror-collapse {
+  animation: miriel-shatter-collapse-kf 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.font-wishes {
+  font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.font-wishes-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.wishes-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167, 123, 190, 0.35) transparent;
+}
+
+.wishes-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 4px;
+}
+
+.wishes-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wishes-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(167, 123, 190, 0.35);
+  border-radius: 9999px;
+}
+
+@keyframes echo-sheen-sweep-kf {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.42;
+  }
+  52% {
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.anim-echo-sheen {
+  animation: echo-sheen-sweep-kf 6.4s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes echo-mote-drift-kf {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate3d(6px, -16px, 0) scale(1.15);
+    opacity: 0.65;
+  }
+}
+
+.anim-echo-mote {
+  animation: echo-mote-drift-kf 6.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes echo-card-float-kf {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.anim-echo-float {
+  animation: echo-card-float-kf 5.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-echo-sheen,
+  .anim-echo-mote,
+  .anim-echo-float {
+    animation: none;
+  }
+}
+
+
 

@@ -14,7 +14,8 @@ import {
   Info,
   Shield,
   Sword,
-  Search
+  Search,
+  Eye
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { charRarity, getCharEmoji, getCharSplash, characterBlueprints } from '../data';
@@ -127,10 +128,13 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
   };
 
   type TierRole = 'mainDps' | 'subDps' | 'support';
+  type TierTrend = 'up' | 'down' | 'new' | 'watch_down' | 'watch_up';
   interface TierEntry {
     id: string;
     note?: string;
     noteType?: 'expert' | 'partner' | 'green';
+    trend?: TierTrend;
+    secondaryTrend?: TierTrend;
   }
 
   const tierRoles: { id: TierRole; label: string; color: string; icon: React.ReactNode }[] = [
@@ -143,81 +147,86 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
     T0: {
       mainDps: [
         { id: 'kairen' },
-        { id: 'kamikaze' },
-        { id: 'ineffa', note: 'Партнер (Зефир)', noteType: 'partner' },
         { id: 'viper' },
-        { id: 'renn', note: 'Эксперт (-2)', noteType: 'expert' },
+        { id: 'kamikaze' },
       ],
       subDps: [
-        { id: 'nereus', note: 'Флекс', noteType: 'green' },
         { id: 'snezhana', note: 'Высокая апп.', noteType: 'green' },
         { id: 'liora', note: 'Эксперт (-1)', noteType: 'expert' },
-        { id: 'zephyr' },
+        { id: 'zephyr', trend: 'watch_down' },
+        { id: 'nereus', note: 'Флекс', noteType: 'green' },
+        { id: 'miriel', note: 'CC', noteType: 'green', trend: 'new' },
       ],
       support: [
         { id: 'aveline', note: 'Флекс • Комфорт', noteType: 'green' },
-        { id: 'aurum', note: 'Комфорт', noteType: 'green' },
+        { id: 'alaric', trend: 'new' },
+        { id: 'aurum', note: 'Комфорт', noteType: 'green', trend: 'watch_down' },
       ],
     },
     'T0.5': {
       mainDps: [
+        { id: 'cyrus', note: 'Партнер (Маэстро)', noteType: 'partner', trend: 'up', secondaryTrend: 'watch_up' },
+        { id: 'blaze', trend: 'up' },
         { id: 'gotka' },
-        { id: 'aelita', note: 'Партнер (Ива)', noteType: 'partner' },
-        { id: 'kern' },
+        { id: 'ineffa', note: 'Партнер (Зефир)', noteType: 'partner', trend: 'down' },
+        { id: 'kern', trend: 'watch_down' },
+        { id: 'nereus', note: 'Флекс', noteType: 'green', trend: 'new' },
         { id: 'neuron' },
-        { id: 'fenris' },
-        { id: 'claymore' },
+        { id: 'cmh', note: 'Партнер (Хофманнита)', noteType: 'partner', trend: 'up' },
       ],
       subDps: [
         { id: 'neuron' },
         { id: 'vairen' },
         { id: 'echo' },
+        { id: 'hofmannita', trend: 'up' },
       ],
       support: [
         { id: 'volta', note: 'Комфорт', noteType: 'green' },
-        { id: 'maestro' },
-        { id: 'iva' },
-        { id: 'rix' },
+        { id: 'maestro', trend: 'watch_up' },
+        { id: 'rix', trend: 'watch_down' },
       ],
     },
     T1: {
       mainDps: [
-        { id: 'blaze' },
-        { id: 'cmh' },
+        { id: 'claymore', trend: 'down' },
+        { id: 'fenris', trend: 'down' },
         { id: 'vairen', note: 'Партнер (Нереус)', noteType: 'partner' },
-        { id: 'selva' },
-        { id: 'selina', note: 'Партнер (Ашер)', noteType: 'partner' },
+        { id: 'aelita', note: 'Партнер (Ива)', noteType: 'partner', trend: 'down' },
       ],
       subDps: [
         { id: 'krona', note: 'CC', noteType: 'green' },
-        { id: 'hofmannita' },
-        { id: 'farina' },
-        { id: 'raven' },
+        { id: 'farina', trend: 'watch_down' },
+        { id: 'raven', trend: 'watch_down' },
       ],
       support: [
-        { id: 'pulse' },
+        { id: 'pulse', trend: 'watch_down' },
         { id: 'tide', note: 'Комфорт', noteType: 'green' },
-        { id: 'asher' },
+        { id: 'farina', trend: 'watch_down' },
+        { id: 'iva', trend: 'down' },
       ],
     },
     T2: {
       mainDps: [
-        { id: 'kopro' },
-        { id: 'nova' },
-        { id: 'spark' },
-        { id: 'cyrus', note: 'Партнер (Рейвен)', noteType: 'partner' },
+        { id: 'renn', trend: 'down' },
+        { id: 'selina', note: 'Партнер (Ашер)', noteType: 'partner', trend: 'down' },
+        { id: 'selva', trend: 'down' },
       ],
       subDps: [{ id: 'glacier' }],
       support: [
         { id: 'gaia', note: 'Комфорт', noteType: 'green' },
         { id: 'aegis', note: 'Комфорт', noteType: 'green' },
         { id: 'moyan', note: 'Комфорт', noteType: 'green' },
+        { id: 'asher', trend: 'down' },
       ],
     },
     T3: {
-      mainDps: [],
+      mainDps: [
+        { id: 'kopro', trend: 'down' },
+        { id: 'spark', trend: 'down' },
+        { id: 'nova', trend: 'down' },
+      ],
       subDps: [{ id: 'volosatinya' }],
-      support: [{ id: 'patch' }],
+      support: [{ id: 'patch', note: 'Комфорт', noteType: 'green' }],
     },
   };
 
@@ -445,9 +454,9 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
     const char = charId.toLowerCase();
     if (char === 'renn') return 'text-amber-300 border-amber-400/40 bg-amber-500/10';
     if (['selva', 'neuron', 'spark', 'pulse', 'raven', 'volta', 'zephyr', 'maestro', 'rix'].includes(char)) return 'text-purple-400 border-purple-500/20 bg-purple-500/5';
-    if (['moyan', 'claymore', 'aegis', 'aurum', 'kern'].includes(char)) return 'text-amber-400 border-amber-500/20 bg-amber-500/5';
+    if (['moyan', 'claymore', 'aegis', 'aurum', 'kern', 'alaric'].includes(char)) return 'text-amber-400 border-amber-500/20 bg-amber-500/5';
     if (['gotka', 'selina', 'blaze', 'ineffa', 'kamikaze', 'cmh'].includes(char)) return 'text-red-400 border-red-500/20 bg-red-500/5';
-    if (['krona', 'glacier', 'snezhana', 'farina', 'kairen'].includes(char)) return 'text-cyan-300 border-cyan-500/20 bg-cyan-500/5';
+    if (['krona', 'glacier', 'snezhana', 'farina', 'kairen', 'miriel'].includes(char)) return 'text-cyan-300 border-cyan-500/20 bg-cyan-500/5';
     if (['aveline', 'tide', 'volosatinya', 'nereus', 'liora'].includes(char)) return 'text-blue-400 border-blue-500/20 bg-blue-500/5';
     if (['aelita', 'kopro', 'fenris', 'iva', 'vairen', 'gaia'].includes(char)) return 'text-emerald-400 border-emerald-500/20 bg-emerald-500/5';
     return 'text-white border-white/10 bg-white/5';
@@ -509,6 +518,31 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
               >
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-white/10 bg-[#11131a]/75 px-4 py-3 text-[9px] font-black uppercase tracking-wider">
                   <span className="text-white/40">Пометки:</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                    <span className="rounded bg-emerald-500 px-1 py-0.5 text-[8px] leading-none text-slate-950">▲</span>
+                    Поднялся
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-rose-300">
+                    <span className="rounded bg-rose-500 px-1 py-0.5 text-[8px] leading-none text-white">▼</span>
+                    Опустился
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-cyan-300">
+                    <span className="rounded bg-cyan-400 px-1 py-0.5 text-[8px] leading-none text-slate-950">NEW</span>
+                    Новый
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-rose-300">
+                    <span className="inline-flex items-center justify-center rounded bg-rose-500 px-1 py-0.5 text-[8px] leading-none text-white">
+                      <Eye className="w-2.5 h-2.5" strokeWidth={2.5} />
+                    </span>
+                    Под присмотром (упадет)
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                    <span className="inline-flex items-center justify-center rounded bg-emerald-500 px-1 py-0.5 text-[8px] leading-none text-slate-950">
+                      <Eye className="w-2.5 h-2.5" strokeWidth={2.5} />
+                    </span>
+                    Под присмотром (поднимется)
+                  </span>
+                  <span className="text-white/20">•</span>
                   <span className="text-orange-300">Эксперт — требовательный стиль игры</span>
                   <span className="text-rose-300">Партнёр — важная синергия</span>
                   <span className="text-emerald-300">Флекс • комфорт • контроль • аппликация</span>
@@ -565,6 +599,42 @@ export const MetaGuide: React.FC<MetaGuideProps> = ({ onBack }) => {
                                         "relative aspect-square w-full max-w-[88px] overflow-hidden rounded-xl border-2 bg-[#111] shadow-lg transition-all duration-300 group-hover:shadow-xl",
                                         getElementColor(entry.id)
                                       )}>
+                                        {(entry.trend || entry.secondaryTrend) && (
+                                          <div className="absolute top-1 left-1 z-10 flex items-center gap-0.5">
+                                            {[entry.trend, entry.secondaryTrend].filter((t): t is TierTrend => Boolean(t)).map((trendVal, tIdx) => (
+                                              <div
+                                                key={`${trendVal}-${tIdx}`}
+                                                title={
+                                                  trendVal === 'up'
+                                                    ? 'Поднялся в тире'
+                                                    : trendVal === 'down'
+                                                      ? 'Опустился в тире'
+                                                      : trendVal === 'new'
+                                                        ? 'Новый персонаж'
+                                                        : trendVal === 'watch_down'
+                                                          ? 'Под присмотром (может упасть вниз)'
+                                                          : 'Под присмотром (может подняться)'
+                                                }
+                                                className={cn(
+                                                  "inline-flex items-center justify-center rounded px-1 py-0.5 text-[8px] font-black uppercase leading-none shadow-md",
+                                                  trendVal === 'up' || trendVal === 'watch_up'
+                                                    ? "bg-emerald-500 text-slate-950"
+                                                    : trendVal === 'down' || trendVal === 'watch_down'
+                                                      ? "bg-rose-500 text-white"
+                                                      : "bg-cyan-400 text-slate-950"
+                                                )}
+                                              >
+                                                {trendVal === 'up'
+                                                  ? '▲'
+                                                  : trendVal === 'down'
+                                                    ? '▼'
+                                                    : trendVal === 'new'
+                                                      ? 'NEW'
+                                                      : <Eye className="w-2.5 h-2.5" strokeWidth={2.5} />}
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
                                         {getCharSplash(entry.id) ? (
                                           <img
                                             src={getCharSplash(entry.id) || ''}

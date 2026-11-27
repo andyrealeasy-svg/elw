@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { PlayerProfile, Artifact, ArtifactSlot, StatType, ArtifactSubStat } from '../types';
 import { characterBlueprints, CHARACTER_PREFERENCES, ARTIFACT_SETS, STORY_CHAPTERS } from '../data';
+import { ECHO_TEMPLATES } from '../data/echoes';
 import { 
   Key, Lock, Unlock, ShieldAlert, Sparkles, Crown, Swords, Users, 
   Gem, Coins, Zap, CheckCircle, AlertCircle, Terminal, Flame, 
-  RefreshCw, LogOut, ChevronDown, ChevronUp, ShieldCheck
+  RefreshCw, LogOut, ChevronDown, ChevronUp, ShieldCheck, Star
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -22,9 +23,12 @@ export const createGodArtifact = (
 ): Artifact => {
   const prefs = CHARACTER_PREFERENCES[charId] || { main: ["atk"], sub: ["atk", "spd", "critRate", "critDamage"], sets: [setName] };
   
-  // Character archetype determination
-  const isHpScaler = prefs.main[0] === "hp" || (!prefs.main.includes("atk") && prefs.main.includes("hp"));
-  const isDefScaler = prefs.main[0] === "def" || (!prefs.main.includes("atk") && prefs.main.includes("def"));
+  // Character archetype determination (DEF-first check prevents DEF+HP tanks from being treated as HP scalers)
+  const defIdx = prefs.main.indexOf("def");
+  const hpIdx = prefs.main.indexOf("hp");
+  const atkIdx = prefs.main.indexOf("atk");
+  const isDefScaler = prefs.main[0] === "def" || (defIdx !== -1 && (atkIdx === -1 || defIdx < atkIdx) && (hpIdx === -1 || defIdx < hpIdx));
+  const isHpScaler = !isDefScaler && (prefs.main[0] === "hp" || (hpIdx !== -1 && (atkIdx === -1 || hpIdx < atkIdx)));
   const hasCrit = prefs.main.includes("critDamage") || prefs.main.includes("critRate");
 
   let mainType: StatType = "atk";
@@ -90,33 +94,24 @@ export const createGodArtifact = (
     }
   }
 
-  // God-tier substats (max 5★ +20 rolls) strictly adhering to character's stat priority
+  // God-tier substats (max 5★ +20 rolls) strictly adhering to character's stat priority order
   const subStats: ArtifactSubStat[] = [];
   const allowedSubs = prefs.sub || ["atk", "spd", "critRate", "critDamage"];
+  const subMaxRollMap: Record<StatType, number> = {
+    critRate: 15.6,
+    critDamage: 31.2,
+    spd: 18,
+    hp: 850,
+    def: 220,
+    atk: 320,
+  };
 
-  const candidatePool: { type: StatType; value: number }[] = [];
-  if (allowedSubs.includes("critRate") && mainType !== "critRate") {
-    candidatePool.push({ type: "critRate", value: 15.6 });
-  }
-  if (allowedSubs.includes("critDamage") && mainType !== "critDamage") {
-    candidatePool.push({ type: "critDamage", value: 31.2 });
-  }
-  if (allowedSubs.includes("spd") && mainType !== "spd") {
-    candidatePool.push({ type: "spd", value: 18 });
-  }
-  if (allowedSubs.includes("hp") && mainType !== "hp") {
-    candidatePool.push({ type: "hp", value: 850 });
-  }
-  if (allowedSubs.includes("def") && mainType !== "def") {
-    candidatePool.push({ type: "def", value: 220 });
-  }
-  if (allowedSubs.includes("atk") && mainType !== "atk") {
-    candidatePool.push({ type: "atk", value: 320 });
-  }
-
-  candidatePool.forEach(c => {
-    if (subStats.length < 4) {
-      subStats.push(c);
+  allowedSubs.forEach(st => {
+    if (subStats.length < 4 && st !== mainType && !subStats.some(s => s.type === st)) {
+      const val = subMaxRollMap[st as StatType];
+      if (val !== undefined) {
+        subStats.push({ type: st as StatType, value: val });
+      }
     }
   });
 
@@ -157,8 +152,11 @@ export const createMediumArtifact = (
   forcedMainType?: StatType
 ): Artifact => {
   const prefs = CHARACTER_PREFERENCES[charId] || { main: ["atk"], sub: ["atk", "spd", "critRate", "critDamage"], sets: [setName] };
-  const isHpScaler = prefs.main[0] === "hp" || (!prefs.main.includes("atk") && prefs.main.includes("hp"));
-  const isDefScaler = prefs.main[0] === "def" || (!prefs.main.includes("atk") && prefs.main.includes("def"));
+  const defIdx = prefs.main.indexOf("def");
+  const hpIdx = prefs.main.indexOf("hp");
+  const atkIdx = prefs.main.indexOf("atk");
+  const isDefScaler = prefs.main[0] === "def" || (defIdx !== -1 && (atkIdx === -1 || defIdx < atkIdx) && (hpIdx === -1 || defIdx < hpIdx));
+  const isHpScaler = !isDefScaler && (prefs.main[0] === "hp" || (hpIdx !== -1 && (atkIdx === -1 || hpIdx < atkIdx)));
   const hasCrit = prefs.main.includes("critDamage") || prefs.main.includes("critRate");
 
   let mainType: StatType = "atk";
@@ -205,7 +203,11 @@ export const createMediumArtifact = (
       { type: "spd", value: 6 },
       { type: "critRate", value: 7.2 },
       { type: "critDamage", value: 14.8 },
-      { type: isDefScaler ? "def" : "atk", value: isDefScaler ? 110 : 130 }
+      isDefScaler
+        ? (mainType === "def" ? { type: "hp", value: 380 } : { type: "def", value: 110 })
+        : isHpScaler
+        ? (mainType === "hp" ? { type: "def", value: 110 } : { type: "hp", value: 380 })
+        : { type: "atk", value: 130 }
     ],
     rarity: 4,
     level: 12
@@ -222,6 +224,7 @@ export default function BattlePassCheatMenu({ profile, updateProfile }: Props) {
   const [selectedCharForKit, setSelectedCharForKit] = useState<string>("nereus");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [echoActionNotice, setEchoActionNotice] = useState<{ give?: string; resonance?: string }>({});
 
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,7 +285,8 @@ export default function BattlePassCheatMenu({ profile, updateProfile }: Props) {
         nextRoster[charId] = {
           level: 90,
           constellation: 6,
-          artifacts: equippedArts
+          artifacts: equippedArts,
+          echoId: nextRoster[charId]?.echoId ?? null
         };
       });
 
@@ -438,8 +442,11 @@ export default function BattlePassCheatMenu({ profile, updateProfile }: Props) {
       thorn_whisper: 'iva', // HP, SPD, DEF Dendro Healer (Iva)
       dark_grove: 'vairen', // ATK & Crit Dendro Sub-DPS (Vairen)
       wild_hunt: 'fenris', // ATK & Crit Beast DPS (Fenris)
+      penitent_vow: 'alaric', // DEF & Crit Geo Tank Support (Alaric)
+      frost_looking_glass: 'miriel', // ATK, SPD & Crit Cryo Control/Support (Miriel)
       crystal_resonance: 'kern', // DEF & Crit Geo DPS (Kern)
       ocean_song: 'aveline', // HP & SPD Hydro Healer (Aveline)
+      guardian_oath: 'aveline', // Support / Tank set
       voltage_circuit: 'volta', // HP & DEF Electro Sustain (Volta)
       absolute_zero: 'snezhana', // Cryo DPS
       frozen_time: 'farina', // Cryo Sub-DPS
@@ -467,11 +474,25 @@ export default function BattlePassCheatMenu({ profile, updateProfile }: Props) {
       } else if (setName === 'crystal_resonance') {
         // Extra pure DEF Circlet for Kern / Aurum
         added.push(createGodArtifact('circlet', setName, 'kern', 'def'));
+      } else if (setName === 'penitent_vow') {
+        // Extra DEF and Crit Rate Circlets for Alaric
+        added.push(createGodArtifact('circlet', setName, 'alaric', 'def'));
+        added.push(createGodArtifact('circlet', setName, 'alaric', 'critRate'));
+      } else if (setName === 'frost_looking_glass') {
+        // Extra SPD Sands and Crit Rate Circlet for Miriel
+        added.push(createGodArtifact('sands', setName, 'miriel', 'spd'));
+        added.push(createGodArtifact('circlet', setName, 'miriel', 'critRate'));
+      } else if (setName === 'guardian_oath' || setName === 'noblesse') {
+        // Full DEF/Crit pieces for Alaric
+        added.push(createGodArtifact('sands', setName, 'alaric', 'def'));
+        added.push(createGodArtifact('goblet', setName, 'alaric', 'def'));
+        added.push(createGodArtifact('circlet', setName, 'alaric', 'def'));
+        added.push(createGodArtifact('circlet', setName, 'alaric', 'critRate'));
       } else if (setName === 'voltage_circuit') {
-        // Extra DEF pieces for tanks
-        added.push(createGodArtifact('sands', setName, 'aurum', 'def'));
-        added.push(createGodArtifact('goblet', setName, 'aurum', 'def'));
-        added.push(createGodArtifact('circlet', setName, 'aurum', 'def'));
+        // Extra DEF pieces for tanks (Aurum, Alaric)
+        added.push(createGodArtifact('sands', setName, 'alaric', 'def'));
+        added.push(createGodArtifact('goblet', setName, 'alaric', 'def'));
+        added.push(createGodArtifact('circlet', setName, 'alaric', 'def'));
       }
     });
 
@@ -620,7 +641,85 @@ export default function BattlePassCheatMenu({ profile, updateProfile }: Props) {
     setStatusMsg('🌌 Бездна закрыта на 12 этаж, все главы и этапы сюжета завершены!');
   };
 
-  // 8. Repair all artifacts in profile & fix decimal stats
+  // 8. Give a fresh batch of all Echoes at level 80 (and upgrade any existing lower-level Echoes to Lv. 80 / Asc 3)
+  const giveAllEchoes = () => {
+    const templateIds = Object.keys(ECHO_TEMPLATES);
+    const currentEchoes = Array.isArray(profile.echoes) ? profile.echoes : [];
+    const upgradedCount = currentEchoes.filter(e => e.level < 80 || e.ascension < 3).length;
+    const timestamp = Date.now().toString(36);
+
+    updateProfile(p => {
+      const safeEchoes = Array.isArray(p.echoes) ? p.echoes : [];
+      const existingIds = new Set(safeEchoes.map(e => e.id));
+
+      const nextEchoes = safeEchoes.map(echo =>
+        echo.level < 80 || echo.ascension < 3
+          ? { ...echo, level: 80, ascension: 3 }
+          : echo
+      );
+
+      templateIds.forEach((tId, idx) => {
+        let candidateId = `echo_cheat_${tId}_${timestamp}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
+        while (existingIds.has(candidateId)) {
+          candidateId = `echo_cheat_${tId}_${timestamp}_${idx}_${Math.random().toString(36).slice(2, 10)}`;
+        }
+        existingIds.add(candidateId);
+        nextEchoes.push({
+          id: candidateId,
+          templateId: tId,
+          level: 80,
+          ascension: 3,
+          resonance: 1
+        });
+      });
+
+      return {
+        ...p,
+        echoes: nextEchoes
+      };
+    });
+
+    const totalAfter = currentEchoes.length + templateIds.length;
+    const summary =
+      upgradedCount > 0
+        ? `Выдано ${templateIds.length} новых Отголосков 80 ур. и повышено ${upgradedCount} имеющихся (всего: ${totalAfter} шт.).`
+        : `Выдано ${templateIds.length} новых Отголосков 80 ур. (всего в инвентаре: ${totalAfter} шт.).`;
+    setStatusMsg(`✨ ${summary}`);
+    setEchoActionNotice(prev => ({ ...prev, give: summary }));
+  };
+
+  // 9. Max out resonance of all existing Echoes to R5
+  const maxEchoesResonance = () => {
+    const currentEchoes = Array.isArray(profile.echoes) ? profile.echoes : [];
+    if (currentEchoes.length === 0) {
+      const emptyMsg = 'В инвентаре пока нет Отголосков — сначала выдайте их кнопкой слева.';
+      setStatusMsg(`⚠️ ${emptyMsg}`);
+      setEchoActionNotice(prev => ({ ...prev, resonance: emptyMsg }));
+      return;
+    }
+
+    const upgradedCount = currentEchoes.filter(e => (e.resonance || 1) < 5).length;
+
+    updateProfile(p => {
+      const safeEchoes = Array.isArray(p.echoes) ? p.echoes : [];
+      return {
+        ...p,
+        echoes: safeEchoes.map(echo => ({
+          ...echo,
+          resonance: 5
+        }))
+      };
+    });
+
+    const summary =
+      upgradedCount > 0
+        ? `Резонанс R5 установлен для ${upgradedCount} Отголосков (всего R5: ${currentEchoes.length}).`
+        : `Все ${currentEchoes.length} Отголосков в инвентаре уже имеют R5.`;
+    setStatusMsg(`⭐ ${summary}`);
+    setEchoActionNotice(prev => ({ ...prev, resonance: summary }));
+  };
+
+  // 10. Repair all artifacts in profile & fix decimal stats
   const repairAllArtifactsAndStats = () => {
     updateProfile(p => {
       const sanitize = (art: Artifact): Artifact => {
@@ -971,6 +1070,71 @@ export default function BattlePassCheatMenu({ profile, updateProfile }: Props) {
                       Максимум БП
                     </button>
                   </div>
+
+                  {/* Give All Echoes Cheat */}
+                  {(() => {
+                    const allEchoTemplateIds = Object.keys(ECHO_TEMPLATES);
+                    const safeEchoes = Array.isArray(profile.echoes) ? profile.echoes : [];
+                    const ownedTemplateCount = new Set(safeEchoes.map(e => e.templateId).filter(id => Boolean(ECHO_TEMPLATES[id]))).size;
+                    const lv80Count = safeEchoes.filter(e => e.level >= 80 && e.ascension >= 3).length;
+                    const r5Count = safeEchoes.filter(e => e.resonance >= 5).length;
+
+                    return (
+                      <>
+                        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 flex flex-col justify-between hover:border-indigo-500/40 transition">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 text-indigo-400 font-bold text-xs uppercase mb-1">
+                              <span className="flex items-center gap-2"><Sparkles className="w-4 h-4" /> Отголоски</span>
+                              <span className="font-mono text-[10px] text-indigo-300/80">{ownedTemplateCount}/{allEchoTemplateIds.length}</span>
+                            </div>
+                            <h5 className="font-bold text-sm text-white">Все Отголоски (Коллекция)</h5>
+                            <p className="text-[11px] text-white/40 font-mono mt-1">
+                              Выдать новый комплект всех S, A и B-ранг Отголосков (включая новые универсальные) на 80 уровень в инвентарь.
+                            </p>
+                            <p className="text-[10px] text-indigo-300/75 font-mono mt-2">
+                              В инвентаре: {safeEchoes.length} шт. • 80 ур.: {lv80Count}
+                            </p>
+                            {echoActionNotice.give && (
+                              <p className="text-[10px] text-emerald-300 font-mono mt-1.5 leading-snug">
+                                {echoActionNotice.give}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            onClick={giveAllEchoes}
+                            className="mt-4 w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition active:scale-95 cursor-pointer"
+                          >
+                            Выдать все Отголоски
+                          </button>
+                        </div>
+
+                        {/* Max Echoes Resonance Cheat */}
+                        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 flex flex-col justify-between hover:border-amber-500/40 transition">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 text-amber-400 font-bold text-xs uppercase mb-1">
+                              <span className="flex items-center gap-2"><Star className="w-4 h-4 fill-current" /> Созвучие</span>
+                              <span className="font-mono text-[10px] text-amber-300/80">{r5Count}/{safeEchoes.length} R5</span>
+                            </div>
+                            <h5 className="font-bold text-sm text-white">Макс. Резонанс (R5)</h5>
+                            <p className="text-[11px] text-white/40 font-mono mt-1">
+                              Повысить уровень резонанса (R5) всех имеющихся в инвентаре Отголосков до максимума.
+                            </p>
+                            {echoActionNotice.resonance && (
+                              <p className="text-[10px] text-amber-200 font-mono mt-2 leading-snug">
+                                {echoActionNotice.resonance}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            onClick={maxEchoesResonance}
+                            className="mt-4 w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition active:scale-95 cursor-pointer"
+                          >
+                            Макс. Резонанс R5
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   {/* Abyss & Story */}
                   <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 flex flex-col justify-between hover:border-blue-500/40 transition md:col-span-2 lg:col-span-3">

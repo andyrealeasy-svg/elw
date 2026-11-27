@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { PlayerProfile, GameRoute, ArtifactSlot, Artifact, EchoInstance, EchoStatType } from '../types';
-import { characterBlueprints, getCharEmoji, getCharSplash, characterConstellations, ARTIFACT_SETS, scoreArtifact, charRarity, CHARACTER_PREFERENCES, formatStatName, formatStatValue } from '../data';
-import { ArrowLeft, Zap, Shield, Users, Swords, Plus, TrendingUp, Package, Star, Sparkles, X, Check, Search, Flame, Droplets, Leaf, Snowflake, Mountain, HelpCircle, AudioLines, Lock, BookOpen } from 'lucide-react';
+import { applySetBonuses, characterBlueprints, getCharEmoji, getCharSplash, characterConstellations, ARTIFACT_SETS, scoreArtifact, charRarity, CHARACTER_PREFERENCES, formatStatName, formatStatValue } from '../data';
+import { ArrowLeft, Zap, Shield, Users, Swords, Plus, TrendingUp, Package, Star, Sparkles, X, Check, Search, Flame, Droplets, Leaf, Snowflake, Mountain, HelpCircle, AudioLines, Lock } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { SquadBuilder } from './SquadBuilder';
 import { ECHO_TEMPLATES, getEchoLevelCap, getEchoStatValue } from '../data/echoes';
 import { applyEchoToCombatant } from '../lib/echoes';
+import { EchoShowcasePanel } from './EchoShowcasePanel';
+import { EchoCollectorCard } from './EchoCollectorCard';
+import { getEchoPassiveSummary } from '../lib/echoVisuals';
 
 const elementNamesRU: Record<string, string> = {
   Pyro: "Пиро",
@@ -42,11 +45,14 @@ const echoStatLabels: Record<EchoStatType, string> = {
   atkPercent: 'ATK',
   defPercent: 'DEF',
   atk: 'ATK',
-  critDamage: 'Крит. урон'
+  def: 'DEF',
+  critRate: 'Крит. шанс',
+  critDamage: 'Крит. урон',
+  spdPercent: 'SPD'
 };
 
 const formatEchoStatValue = (type: EchoStatType, value: number): string =>
-  `${type === 'atk' ? Math.round(value) : value.toFixed(1)}${type === 'atk' ? '' : '%'}`;
+  `${type === 'atk' || type === 'def' ? Math.round(value) : value.toFixed(1)}${type === 'atk' || type === 'def' ? '' : '%'}`;
 
 const echoRarityLabels = { S: 'Легендарный', A: 'Редкий', B: 'Обычный' } as const;
 const echoRarityTextColors = { S: 'text-yellow-300', A: 'text-purple-300', B: 'text-sky-300' } as const;
@@ -114,7 +120,14 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
     });
   const charArts = profile.artifacts.filter(a => selectedData.artifacts ? Object.values(selectedData.artifacts).includes(a.id) : false);
   const charDef = characterBlueprints[selectedId]("mock", selectedData.level, selectedData.constellation, charArts);
+  applySetBonuses(charDef, charArts);
   applyEchoToCombatant(charDef, selectedData.echoId, profile.echoes);
+  const displayHp = Math.round(charDef.stats.maxHp);
+  const displayAtk = Math.round(charDef.stats.atk + (charDef.buffs.atk || 0));
+  const displayDef = Math.round(charDef.stats.def);
+  const displaySpd = Math.min(180, Math.round(charDef.stats.spd + (charDef.buffs.spd || 0)));
+  const displayCritRate = Math.round(((charDef.stats.critRate ?? 5) + (charDef.buffs.critChance || 0)) * 10) / 10;
+  const displayCritDamage = Math.round(((charDef.stats.critDamage ?? 50) + (charDef.buffs.critDamage || 0)) * 10) / 10;
   const consts = characterConstellations[selectedId] || [];
 
   const inTeam = profile.team.includes(selectedId);
@@ -183,7 +196,7 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
 
        // Try to find the best build
        let bestBuild: Record<ArtifactSlot, string | null> = { flower: null, plume: null, sands: null, goblet: null, circlet: null };
-       let bestTotalScore = -1;
+       let bestTotalScore = -Infinity;
 
        // Consider each preferred set + a general best-in-slot approach
        const targetSets = [...(prefs.sets || []), "any"]; 
@@ -479,12 +492,12 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
                  <Users className="w-4 h-4" /> Характеристики
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
-                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">HP</span> <span className="font-bold text-green-400">{Math.round(charDef.stats.maxHp)}</span></div>
-                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">ATK</span> <span className="font-bold text-red-400">{Math.round(charDef.stats.atk)}</span></div>
-                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">DEF</span> <span className="font-bold text-blue-400">{Math.round(charDef.stats.def)}</span></div>
-                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">SPD</span> <span className="font-bold text-yellow-400">{Math.round(charDef.stats.spd)}</span></div>
-                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">КРИТ ШАНС</span> <span className="font-bold text-amber-400">{(Math.round((charDef.stats.critRate ?? 5) * 10) / 10)}%</span></div>
-                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">КРИТ УРОН</span> <span className="font-bold text-orange-400">{(Math.round((charDef.stats.critDamage ?? 50) * 10) / 10)}%</span></div>
+                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">HP</span> <span className="font-bold text-green-400">{displayHp}</span></div>
+                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">ATK</span> <span className="font-bold text-red-400">{displayAtk}</span></div>
+                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">DEF</span> <span className="font-bold text-blue-400">{displayDef}</span></div>
+                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">SPD</span> <span className="font-bold text-yellow-400">{displaySpd}</span></div>
+                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">КРИТ ШАНС</span> <span className="font-bold text-amber-400">{displayCritRate}%</span></div>
+                 <div className="bg-[#0a0a0a] p-2 rounded border border-white/5"><span className="text-white/40 block mb-1">КРИТ УРОН</span> <span className="font-bold text-orange-400">{displayCritDamage}%</span></div>
               </div>
            </div>
 
@@ -838,114 +851,26 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
             )}
 
            {activeTab === 'ECHO' && (
-             <div className="animate-in fade-in space-y-4 pb-8">
-               {equippedEcho && equippedEchoTemplate ? (
-                 <>
-                   <div className="relative overflow-hidden rounded-3xl border border-sky-400/30 bg-[#111111]">
-                     <img src={equippedEchoTemplate.image} alt={equippedEchoTemplate.name} className="h-52 w-full object-cover object-center sm:h-64" referrerPolicy="no-referrer" />
-                     <div className="absolute inset-0 bg-gradient-to-t from-black via-black/15 to-transparent" />
-                     <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-5">
-                       <div className={`mb-1 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest ${echoRarityTextColors[equippedEchoTemplate.rarity]}`}>
-                         <AudioLines className="h-4 w-4" /> {equippedEchoTemplate.rarity} • {echoRarityLabels[equippedEchoTemplate.rarity]} • R{equippedEcho.resonance}
-                       </div>
-                       <h3 className="text-xl font-black uppercase tracking-wide text-white">{equippedEchoTemplate.name}</h3>
-                       <p className="mt-1 text-xs font-mono text-white/70">Уровень {equippedEcho.level} / {equippedEchoTemplate.maxLevel} • Возвышение {equippedEcho.ascension}/3</p>
-                     </div>
-                   </div>
-
-                   <div className="grid gap-3 sm:grid-cols-2">
-                     <div className="rounded-2xl border border-white/5 bg-[#111111] p-4">
-                       <h4 className="mb-3 text-[10px] font-black uppercase tracking-widest text-white/40">Характеристики</h4>
-                       <div className="space-y-2 text-sm font-bold">
-                         <div className="flex justify-between"><span className="text-white/60">{echoStatLabels[equippedEchoTemplate.stats.first.type]}</span><span className="text-emerald-300">+{formatEchoStatValue(equippedEchoTemplate.stats.first.type, getEchoStatValue(equippedEchoTemplate, 'first', equippedEcho.level))}</span></div>
-                         <div className="flex justify-between"><span className="text-white/60">{echoStatLabels[equippedEchoTemplate.stats.second.type]}</span><span className="text-sky-300">+{formatEchoStatValue(equippedEchoTemplate.stats.second.type, getEchoStatValue(equippedEchoTemplate, 'second', equippedEcho.level))}</span></div>
-                       </div>
-                     </div>
-                     <div className="rounded-2xl border border-sky-500/20 bg-sky-950/10 p-4">
-                       <h4 className="mb-2 text-[10px] font-black uppercase tracking-widest text-sky-300">{equippedEchoTemplate.passive.name}</h4>
-                       <p className="text-xs leading-relaxed text-white/70">
-                         {equippedEchoTemplate.passive.description}{' '}
-                         {equippedEchoTemplate.id === 'oath_of_the_last_ember'
-                           ? `Текущий эффект: +${equippedEchoTemplate.passive.valuesByResonance[equippedEcho.resonance - 1]}% ATK и +${equippedEchoTemplate.passive.secondaryValuesByResonance?.[equippedEcho.resonance - 1] || 0}% крит. урона за заряд.`
-                           : `Текущий эффект: +${equippedEchoTemplate.passive.valuesByResonance[equippedEcho.resonance - 1]}${equippedEchoTemplate.id === 'the_right_of_the_last_shot' ? '% урона.' : '%.'}`}
-                       </p>
-                     </div>
-                   </div>
-
-                   <div className="grid gap-3 sm:grid-cols-2">
-                     {[
-                       {
-                         title: 'Элементальное Созвучие',
-                         active: charDef.element === equippedEchoTemplate.elementalResonance?.element,
-                         description: equippedEchoTemplate.elementalResonance?.description || 'Нет элементального созвучия.'
-                       },
-                       {
-                         title: 'Персональное Созвучие',
-                         active: Boolean(equippedEchoTemplate.personalResonance?.characterIds.includes(selectedId)),
-                         description: equippedEchoTemplate.personalResonance?.description || 'Нет персонального созвучия.'
-                       }
-                     ].map(resonance => (
-                       <div key={resonance.title} className={cn("rounded-2xl border p-4", resonance.active ? "border-emerald-500/30 bg-emerald-950/15" : "border-white/5 bg-[#0a0a0a] opacity-50")}>
-                         <div className="mb-2 flex items-center justify-between gap-2">
-                           <h4 className="text-[10px] font-black uppercase tracking-widest text-white/70">{resonance.title}</h4>
-                           <span className={cn("text-[9px] font-bold uppercase", resonance.active ? "text-emerald-300" : "text-white/30")}>{resonance.active ? 'Активно' : 'Неактивно'}</span>
-                         </div>
-                         <p className="text-[11px] leading-relaxed text-white/60">{resonance.description}</p>
-                       </div>
-                     ))}
-                   </div>
-
-                   <div className="rounded-2xl border border-white/5 bg-[#111111] p-4">
-                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                       <div>
-                         <h4 className="text-xs font-black uppercase tracking-widest text-white/70">
-                           {equippedEcho.level < echoLevelCap ? 'Улучшение' : equippedEcho.ascension < 3 ? 'Возвышение доступно' : 'Максимальный уровень'}
-                         </h4>
-                         <p className="mt-1 text-[10px] font-mono text-white/40">
-                           {equippedEcho.level < echoLevelCap && echoUpgradeCost
-                             ? `${echoUpgradeCost.exp} EXP • ${echoUpgradeCost.gold} золота`
-                             : echoAscensionCost && equippedEcho.ascension < 3
-                               ? `${echoAscensionCost.exp} EXP • ${echoAscensionCost.gold} золота`
-                               : 'Уровень и возвышение максимальны'}
-                         </p>
-                       </div>
-                       {equippedEcho.level < echoLevelCap ? (
-                         <button onClick={levelUpEcho} disabled={!echoCanLevel} className="rounded-xl bg-sky-600 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white transition disabled:cursor-not-allowed disabled:opacity-30 hover:bg-sky-500">
-                           Улучшить
-                         </button>
-                       ) : equippedEcho.ascension < 3 ? (
-                         <button onClick={ascendEcho} disabled={!echoCanAscend} className="rounded-xl bg-amber-500 px-4 py-2 text-[10px] font-black uppercase tracking-widest text-black transition disabled:cursor-not-allowed disabled:opacity-30 hover:bg-amber-400">
-                           Возвысить
-                         </button>
-                       ) : null}
-                     </div>
-                     <div className="h-1.5 overflow-hidden rounded-full bg-black/70">
-                       <div className="h-full bg-gradient-to-r from-sky-500 to-emerald-400" style={{ width: `${(equippedEcho.level / equippedEchoTemplate.maxLevel) * 100}%` }} />
-                     </div>
-                   </div>
-
-                   <div className="flex flex-col gap-2 sm:flex-row">
-                     <button onClick={() => { setEchoPreviewId(equippedEcho.id); setShowEchoCollection(true); }} className="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-[10px] font-black uppercase tracking-widest text-white/80 hover:bg-white/10">Сменить</button>
-                     <button onClick={() => equipEcho(null)} className="flex-1 rounded-xl border border-rose-500/20 bg-rose-950/20 px-4 py-3 text-[10px] font-black uppercase tracking-widest text-rose-300 hover:bg-rose-950/40">Снять</button>
-                     <button onClick={() => setShowEchoCollection(true)} className="flex-1 rounded-xl bg-sky-600 px-4 py-3 text-[10px] font-black uppercase tracking-widest text-white hover:bg-sky-500">Коллекция</button>
-                   </div>
-                   <details className="rounded-2xl border border-white/5 bg-[#111111] p-4">
-                     <summary className="flex cursor-pointer list-none items-center gap-2 text-[10px] font-black uppercase tracking-widest text-white/50"><BookOpen className="h-4 w-4" /> История</summary>
-                     <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-white/60">{equippedEchoTemplate.history}</p>
-                   </details>
-                 </>
-               ) : (
-                 <div className="flex min-h-56 flex-col items-center justify-center gap-4 rounded-3xl border border-dashed border-white/10 bg-[#111111]/60 p-6 text-center">
-                   <AudioLines className="h-10 w-10 text-sky-300/50" />
-                   <div>
-                     <h3 className="text-sm font-black uppercase tracking-widest text-white/70">Отголосок не экипирован</h3>
-                     <p className="mt-2 text-xs text-white/40">Выберите карточку из коллекции, чтобы усилить персонажа.</p>
-                   </div>
-                   <button onClick={() => setShowEchoCollection(true)} className="rounded-xl bg-sky-600 px-5 py-3 text-[10px] font-black uppercase tracking-widest text-white hover:bg-sky-500">
-                     Выбрать Отголосок
-                   </button>
-                 </div>
-               )}
+             <div className="animate-in fade-in">
+               <EchoShowcasePanel
+                 selectedCharId={selectedId}
+                 charElement={charDef.element}
+                 equippedEcho={equippedEcho}
+                 equippedEchoTemplate={equippedEchoTemplate}
+                 echoLevelCap={echoLevelCap}
+                 echoUpgradeCost={echoUpgradeCost}
+                 echoAscensionCost={echoAscensionCost}
+                 echoCanLevel={echoCanLevel}
+                 echoCanAscend={echoCanAscend}
+                 onLevelUp={levelUpEcho}
+                 onAscend={ascendEcho}
+                 onUnequip={() => equipEcho(null)}
+                 onChangeEcho={() => {
+                   if (equippedEcho) setEchoPreviewId(equippedEcho.id);
+                   setShowEchoCollection(true);
+                 }}
+                 onOpenCollection={() => setShowEchoCollection(true)}
+               />
              </div>
            )}
 
@@ -1019,7 +944,7 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
                     <option value="ALL">Все редкости</option><option value="S">S</option><option value="A">A</option><option value="B">B</option>
                   </select>
                   <select value={echoStatFilter} onChange={event => setEchoStatFilter(event.target.value)} className="rounded-lg border border-white/10 bg-[#111111] px-2 py-2 text-[10px] text-white">
-                    <option value="ALL">Любая характеристика</option><option value="hpPercent">HP%</option><option value="atkPercent">ATK%</option><option value="defPercent">DEF%</option><option value="atk">ATK</option><option value="critDamage">Крит. урон</option>
+                    <option value="ALL">Любая характеристика</option><option value="hpPercent">HP%</option><option value="atkPercent">ATK%</option><option value="defPercent">DEF%</option><option value="spdPercent">SPD%</option><option value="atk">ATK</option><option value="def">DEF</option><option value="critRate">Крит. шанс</option><option value="critDamage">Крит. урон</option>
                   </select>
                   <select value={echoResonanceFilter} onChange={event => setEchoResonanceFilter(event.target.value)} className="rounded-lg border border-white/10 bg-[#111111] px-2 py-2 text-[10px] text-white">
                     <option value="ALL">Любое Созвучие</option><option value="ELEMENTAL">Элементальное</option><option value="PERSONAL">Персональное</option>
@@ -1033,14 +958,15 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
                     {filteredEchoes.map(echo => {
                       const template = ECHO_TEMPLATES[echo.templateId];
                       const owner = Object.entries(profile.roster).find(([, data]) => data.echoId === echo.id)?.[0];
-                      return (
-                        <button key={echo.id} onClick={() => setEchoPreviewId(echo.id)} className={cn("group relative overflow-hidden rounded-2xl border text-left transition", echoPreviewId === echo.id ? "border-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.2)]" : "border-white/10 hover:border-white/30")}>
-                          <img src={template.image} alt={template.name} className="h-32 w-full object-cover transition group-hover:scale-105" referrerPolicy="no-referrer" />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-transparent" />
-                          <div className="absolute bottom-0 left-0 right-0 p-2.5">
-                            <span className={`text-[9px] font-black uppercase ${echoRarityTextColors[template.rarity]}`}>{template.rarity} • R{echo.resonance}</span>
-                            <p className="mt-0.5 truncate text-[10px] font-bold text-white">{template.name}</p>
-                            <p className="mt-0.5 text-[9px] text-white/60">Ур. {echo.level}{owner ? ` • ${characterBlueprints[owner]?.("tmp", 1, 0).name || owner}` : ''}</p>
+                        return (
+                        <button key={echo.id} onClick={() => setEchoPreviewId(echo.id)} className={cn("group relative overflow-hidden rounded-xl border bg-[#17141F] text-left transition", echoPreviewId === echo.id ? "border-[#D6B878]/70 shadow-[0_8px_22px_rgba(0,0,0,0.55)]" : "border-white/10 hover:border-[#A77BBE]/45")}>
+                          <div className="relative aspect-[3/4] w-full overflow-hidden">
+                            <EchoCollectorCard template={template} size="sm" className="h-full w-full rounded-none border-0 shadow-none" />
+                            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-[#17141F] via-[#17141F]/80 to-transparent p-2.5 pt-8">
+                              <span className={`text-[9px] font-black uppercase ${echoRarityTextColors[template.rarity]}`}>{template.rarity} • R{echo.resonance}</span>
+                              <p className="mt-0.5 truncate text-[10px] font-bold text-[#F1EDF4]">{template.name}</p>
+                              <p className="mt-0.5 text-[9px] text-[#A9A1B2]">Ур. {echo.level}{owner ? ` • ${characterBlueprints[owner]?.("tmp", 1, 0).name || owner}` : ''}</p>
+                            </div>
                           </div>
                         </button>
                       );
@@ -1064,7 +990,11 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
                   const alreadyOnCharacter = owner === selectedId;
                   return (
                     <>
-                      <img src={template.image} alt={template.name} className="max-h-56 w-full rounded-2xl object-cover" referrerPolicy="no-referrer" />
+                      <div className="flex justify-center rounded-2xl border border-white/[0.06] bg-[#17141F] p-4">
+                        <div className="w-[156px] sm:w-[172px]">
+                          <EchoCollectorCard template={template} size="md" className="w-full" />
+                        </div>
+                      </div>
                       <div>
                         <p className={`text-[10px] font-black uppercase tracking-widest ${echoRarityTextColors[template.rarity]}`}>{template.rarity} • {echoRarityLabels[template.rarity]} • Уровень {echo.level} • R{echo.resonance}</p>
                         <h4 className="mt-1 text-lg font-black text-white">{template.name}</h4>
@@ -1072,10 +1002,7 @@ export default function CharacterMenu({ profile, updateProfile, onBack }: Props)
                       <div className="rounded-xl border border-white/5 bg-white/[0.03] p-3 text-xs leading-relaxed text-white/70">
                         <p>{echoStatLabels[template.stats.first.type]} +{formatEchoStatValue(template.stats.first.type, getEchoStatValue(template, 'first', echo.level))}</p>
                         <p>{echoStatLabels[template.stats.second.type]} +{formatEchoStatValue(template.stats.second.type, getEchoStatValue(template, 'second', echo.level))}</p>
-                        <p className="mt-2"><b className="text-sky-300">{template.passive.name}:</b> {template.passive.description}{' '}
-                          {template.id === 'oath_of_the_last_ember'
-                            ? `Текущий эффект: +${template.passive.valuesByResonance[echo.resonance - 1]}% ATK и +${template.passive.secondaryValuesByResonance?.[echo.resonance - 1] || 0}% крит. урона за заряд.`
-                            : `Текущий эффект: +${template.passive.valuesByResonance[echo.resonance - 1]}${template.id === 'the_right_of_the_last_shot' ? '% урона.' : '%.'}`}</p>
+                        <p className="mt-2"><b className="text-sky-300">{template.passive.name}:</b> {template.passive.description} {getEchoPassiveSummary(template, echo.resonance)}</p>
                         {template.elementalResonance && <p className="mt-2"><b className="text-emerald-300">Элементальное Созвучие:</b> {template.elementalResonance.description}</p>}
                         {template.personalResonance && <p className="mt-2"><b className="text-amber-300">Персональное Созвучие:</b> {template.personalResonance.description}</p>}
                       </div>

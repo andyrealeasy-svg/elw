@@ -1687,6 +1687,205 @@ export const EffectsOverlay = memo(forwardRef<EffectsOverlayRef, { unitId: strin
           </div>
         );
 
+      case "alaric_verdict":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-32 w-32 rounded-full border-2 border-amber-300/90 shadow-[0_0_20px_rgba(251,191,36,0.75)]" />
+            <svg className="h-36 w-36 overflow-visible anim-verdict-cleave" viewBox="0 0 140 140" fill="none">
+              {/* Outer glow stroke + crisp inner judgment blade & balance beam */}
+              <polygon points="70,12 104,40 94,108 70,128 46,108 36,40" stroke="rgba(245,158,11,0.35)" strokeWidth="6" fill="rgba(120,53,15,0.22)" />
+              <polygon points="70,12 104,40 94,108 70,128 46,108 36,40" stroke="#fbbf24" strokeWidth="2.5" />
+              {/* Scales of Judgement crossbar & twin pans */}
+              <line x1="30" y1="48" x2="110" y2="48" stroke="#fde68a" strokeWidth="3.5" strokeLinecap="round" />
+              <path d="M36 48L28 70H44Z M104 48L96 70H112Z" fill="rgba(251,191,36,0.35)" stroke="#fef3c7" strokeWidth="1.8" strokeLinejoin="round" />
+              {/* Central descending Verdict Spire */}
+              <path d="M70 14L77 52L70 122L63 52Z" fill="#fffbeb" stroke="#f59e0b" strokeWidth="2" />
+              <polygon points="70,64 84,78 70,92 56,78" fill="#fef08a" stroke="#ffffff" strokeWidth="1.8" />
+            </svg>
+          </div>
+        );
+
+      case "alaric_redirect":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-28 w-28 rounded-full border-2 border-amber-400/80" />
+            <svg className="h-32 w-32 overflow-visible anim-impact-burst" viewBox="0 0 120 120" fill="none">
+              {/* Intercepted Oath Aegis Crest */}
+              <polygon points="60,12 96,30 90,78 60,108 30,78 24,30" fill="rgba(217,119,6,0.26)" stroke="#fbbf24" strokeWidth="3" />
+              <polygon points="60,24 84,38 79,72 60,94 41,72 36,38" stroke="#fef3c7" strokeWidth="1.8" strokeDasharray="6 4" />
+              {/* Inward Oath Interception Beams */}
+              <path d="M18 60H44 M76 60H102 M60 18V42 M60 78V102" stroke="#fde68a" strokeWidth="3" strokeLinecap="round" />
+              <polygon points="60,46 72,60 60,74 48,60" fill="#fffbeb" stroke="#f59e0b" strokeWidth="2" />
+            </svg>
+          </div>
+        );
+
+      case "alaric_vow":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-44 w-44 rounded-full border-2 border-amber-400 shadow-[0_0_26px_rgba(245,158,11,0.8)]" />
+            <div className="anim-shockwave-ring absolute h-28 w-28 rounded-full border border-amber-100/90" style={{ animationDelay: "0.08s" }} />
+            <svg className="h-44 w-44 overflow-visible anim-oath-ascend" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="58" stroke="#fde68a" strokeWidth="2.5" strokeDasharray="12 6" className="anim-bloom-rotate" />
+              {/* Twin Sanctuary Monolith Pillars */}
+              <polygon points="28,32 40,26 42,114 28,108" fill="rgba(180,83,9,0.45)" stroke="#fbbf24" strokeWidth="2" />
+              <polygon points="112,32 100,26 98,114 112,108" fill="rgba(180,83,9,0.45)" stroke="#fbbf24" strokeWidth="2" />
+              {/* Central Cathedral Altar Shield & Crossbeam */}
+              <polygon points="70,14 104,42 96,108 70,126 44,108 36,42" fill="rgba(245,158,11,0.24)" stroke="#fef3c7" strokeWidth="3" />
+              <path d="M70 24V116 M42 54H98" stroke="rgba(251,191,36,0.45)" strokeWidth="8" strokeLinecap="round" />
+              <path d="M70 24V116 M42 54H98" stroke="#fffbeb" strokeWidth="3.5" strokeLinecap="round" />
+              <polygon points="70,42 82,54 70,66 58,54" fill="#fef08a" stroke="#ffffff" strokeWidth="1.5" />
+            </svg>
+          </div>
+        );
+
+      case "alaric_last_vow":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-48 w-48 rounded-full border-4 border-amber-300 shadow-[0_0_32px_rgba(251,191,36,0.9)]" />
+            <div className="anim-shockwave-ring absolute h-32 w-32 rounded-full border-2 border-rose-300/90" style={{ animationDelay: "0.07s" }} />
+            <svg className="h-44 w-44 overflow-visible anim-oath-ascend" viewBox="0 0 140 140" fill="none">
+              {/* Martyrdom Sanctuary Wings */}
+              <path d="M70 74L16 32L30 72L14 96L64 88Z" fill="rgba(251,191,36,0.3)" stroke="#fde68a" strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M70 74L124 32L110 72L126 96L76 88Z" fill="rgba(251,191,36,0.3)" stroke="#fde68a" strokeWidth="2.5" strokeLinejoin="round" />
+              {/* Unbroken Consecrated Halo & Pillar */}
+              <circle cx="70" cy="48" r="24" stroke="#fef3c7" strokeWidth="3" strokeDasharray="8 4" />
+              <polygon points="70,14 82,66 70,126 58,66" fill="#fffbeb" stroke="#fb7185" strokeWidth="2.5" />
+              <line x1="42" y1="68" x2="98" y2="68" stroke="#fef08a" strokeWidth="3.5" strokeLinecap="round" />
+            </svg>
+          </div>
+        );
+
+      case "alaric_covenant":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-52 w-52 rounded-full border-4 border-yellow-300 shadow-[0_0_36px_rgba(251,191,36,0.95)]" />
+            <div className="anim-shockwave-ring absolute h-36 w-36 rounded-full border-2 border-amber-100" style={{ animationDelay: "0.09s" }} />
+            <svg className="h-48 w-48 overflow-visible anim-altar-slam" viewBox="0 0 160 160" fill="none">
+              <circle cx="80" cy="80" r="68" stroke="#fbbf24" strokeWidth="3" strokeDasharray="14 6" className="anim-bloom-rotate" />
+              <circle cx="80" cy="80" r="52" stroke="#fef3c7" strokeWidth="1.5" strokeDasharray="6 6" />
+              {/* Monumental Altar Monolith Hex + Inner Rays */}
+              <polygon points="80,14 134,46 134,114 80,146 26,114 26,46" fill="rgba(217,119,6,0.32)" stroke="#fef3c7" strokeWidth="3.5" />
+              <path d="M80 18V142 M28 80H132 M42 42L118 118 M118 42L42 118" stroke="rgba(253,224,71,0.4)" strokeWidth="2" />
+              {/* Blazing Faith Core Diamond */}
+              <polygon points="80,32 108,80 80,128 52,80" fill="rgba(253,224,71,0.45)" stroke="#ffffff" strokeWidth="2.5" />
+              <polygon points="80,54 94,80 80,106 66,80" fill="#fffbeb" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_mirror_slash":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-28 w-28 rounded-full border-2 border-cyan-300/90 shadow-[0_0_18px_rgba(34,211,238,0.8)]" />
+            <svg className="h-36 w-36 overflow-visible anim-mirror-shard-cleave" viewBox="0 0 120 120" fill="none">
+              {/* Twin crossed cuts emerging from an ice-mirror frame */}
+              <polygon points="60,8 88,28 82,94 60,112 38,94 32,28" fill="rgba(8,145,178,0.22)" stroke="#67e8f9" strokeWidth="2" />
+              <path d="M18 98C40 72 68 44 102 22M102 98C80 72 52 44 18 22" stroke="#ecfeff" strokeWidth="3.5" strokeLinecap="round" />
+              <path d="M24 92L96 28M96 92L24 28" stroke="#22d3ee" strokeWidth="2" strokeLinecap="round" />
+              <polygon points="24,38 35,32 30,46" fill="#cffafe" />
+              <polygon points="96,82 85,88 90,74" fill="#a5f3fc" />
+              <polygon points="60,44 73,60 60,76 47,60" fill="#ecfeff" stroke="#22d3ee" strokeWidth="2" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_mirror":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-40 w-40 rounded-full border-2 border-cyan-300/90 shadow-[0_0_24px_rgba(34,211,238,0.85)]" />
+            <div className="anim-shockwave-ring absolute h-28 w-28 rounded-full border border-sky-100/80" style={{ animationDelay: "0.08s" }} />
+            <svg className="h-44 w-44 overflow-visible anim-mirror-fracture" viewBox="0 0 140 140" fill="none">
+              <circle cx="70" cy="70" r="56" stroke="#38bdf8" strokeWidth="1.6" strokeDasharray="10 6" className="anim-bloom-rotate" />
+              {/* Gothic Arched Looking-Glass Frame */}
+              <path d="M70 10L102 36V102L70 130L38 102V36Z" fill="rgba(8,145,178,0.28)" stroke="#a5f3fc" strokeWidth="3" strokeLinejoin="round" />
+              <path d="M70 20L93 41V97L70 118L47 97V41Z" fill="rgba(207,250,254,0.12)" stroke="#38bdf8" strokeWidth="1.8" strokeDasharray="6 4" />
+              {/* Mirror Reflection Diagonal Sheen */}
+              <path d="M46 56L84 30M44 76L95 42" stroke="#ecfeff" strokeWidth="2.4" strokeLinecap="round" strokeOpacity="0.85" />
+              {/* 3 Crown Imprint Facet Sockets */}
+              <polygon points="50,24 55,29 50,34 45,29" fill="#cffafe" />
+              <polygon points="70,15 76,21 70,27 64,21" fill="#ffffff" />
+              <polygon points="90,24 95,29 90,34 85,29" fill="#cffafe" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_redirect":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-32 w-32 rounded-full border-2 border-cyan-300/90 shadow-[0_0_20px_rgba(34,211,238,0.85)]" />
+            <svg className="h-36 w-36 overflow-visible anim-mirror-fracture" viewBox="0 0 140 140" fill="none">
+              {/* Twin Tilted Refraction Mirror Panes */}
+              <polygon points="32,34 62,20 58,108 28,96" fill="rgba(34,211,238,0.22)" stroke="#a5f3fc" strokeWidth="2.5" />
+              <polygon points="108,34 78,20 82,108 112,96" fill="rgba(56,189,248,0.22)" stroke="#cffafe" strokeWidth="2.5" />
+              {/* Deflected Refraction Chevrons */}
+              <path d="M22 70L54 50M22 70L54 90M118 70L86 50M118 70L86 90" stroke="#ecfeff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              <polygon points="70,50 84,70 70,90 56,70" fill="rgba(224,242,254,0.65)" stroke="#ffffff" strokeWidth="2" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_counter":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-32 w-32 rounded-full border-2 border-sky-300/90 shadow-[0_0_22px_rgba(56,189,248,0.85)]" />
+            <svg className="h-36 w-36 overflow-visible anim-mirror-shard-cleave" viewBox="0 0 120 120" fill="none">
+              {/* Reality-Fracture Spear Bursting Through Mirror Hex */}
+              <polygon points="60,16 94,38 94,82 60,104 26,82 26,38" fill="rgba(14,116,144,0.22)" stroke="#67e8f9" strokeWidth="2" />
+              <path d="M14 60L52 46L106 60L52 74Z" fill="rgba(207,250,254,0.55)" stroke="#ffffff" strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M60 12L69 52L60 108L51 52Z" fill="rgba(34,211,238,0.45)" stroke="#cffafe" strokeWidth="2" />
+              <polygon points="22,26 36,34 26,42" fill="#e0f2fe" />
+              <polygon points="98,94 84,86 94,78" fill="#67e8f9" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_shard_hit":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-28 w-28 rounded-full border-2 border-cyan-200/85" />
+            <svg className="h-32 w-32 overflow-visible anim-mirror-collapse" viewBox="0 0 120 120" fill="none">
+              <path d="M22 24L60 60L98 24M20 96L60 60L100 96M60 12V108" stroke="#cffafe" strokeWidth="2.5" strokeLinecap="round" />
+              <polygon points="60,26 74,52 96,60 74,68 60,94 46,68 24,60 46,52" fill="rgba(165,243,252,0.42)" stroke="#ffffff" strokeWidth="2" />
+              <polygon points="18,46 32,42 26,56" fill="#67e8f9" />
+              <polygon points="102,74 88,78 94,64" fill="#e0f2fe" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_shatter":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-48 w-48 rounded-full border-4 border-cyan-300 shadow-[0_0_32px_rgba(34,211,238,0.9)]" />
+            <div className="anim-shockwave-ring absolute h-32 w-32 rounded-full border-2 border-white/90" style={{ animationDelay: "0.07s" }} />
+            <svg className="h-44 w-44 overflow-visible anim-mirror-collapse" viewBox="0 0 160 160" fill="none">
+              {/* Shattered Hexagonal Mirror + Radial Glass Fractures */}
+              <polygon points="80,14 134,46 134,114 80,146 26,114 26,46" fill="rgba(8,145,178,0.28)" stroke="#a5f3fc" strokeWidth="3" />
+              <path d="M80 80L80 14M80 80L134 46M80 80L134 114M80 80L80 146M80 80L26 114M80 80L26 46" stroke="#ecfeff" strokeWidth="2.5" strokeLinecap="round" />
+              <polygon points="34,24 52,18 46,38" fill="#cffafe" stroke="#22d3ee" strokeWidth="1.5" />
+              <polygon points="126,24 114,38 108,18" fill="#ecfeff" stroke="#38bdf8" strokeWidth="1.5" />
+              <polygon points="130,132 112,138 118,118" fill="#cffafe" stroke="#22d3ee" strokeWidth="1.5" />
+              <polygon points="30,132 42,118 48,138" fill="#ecfeff" stroke="#38bdf8" strokeWidth="1.5" />
+              <polygon points="80,46 98,80 80,114 62,80" fill="rgba(224,242,254,0.6)" stroke="#ffffff" strokeWidth="2.5" />
+            </svg>
+          </div>
+        );
+
+      case "miriel_world":
+        return (
+          <div className="absolute flex items-center justify-center pointer-events-none">
+            <div className="anim-shockwave-ring absolute h-52 w-52 rounded-full border-4 border-cyan-300 shadow-[0_0_36px_rgba(34,211,238,0.95)]" />
+            <div className="anim-shockwave-ring absolute h-36 w-36 rounded-full border-2 border-sky-100" style={{ animationDelay: "0.09s" }} />
+            <svg className="h-48 w-48 overflow-visible anim-mirror-collapse" viewBox="0 0 160 160" fill="none">
+              <circle cx="80" cy="80" r="68" stroke="#67e8f9" strokeWidth="2.5" strokeDasharray="12 6" className="anim-bloom-rotate" />
+              <circle cx="80" cy="80" r="52" stroke="#e0f2fe" strokeWidth="1.6" strokeDasharray="6 6" className="anim-bloom-rotate" style={{ animationDirection: 'reverse' }} />
+              <polygon points="80,12 134,46 134,114 80,148 26,114 26,46" fill="rgba(8,145,178,0.28)" stroke="#cffafe" strokeWidth="3.2" />
+              <path d="M80 14L102 64L146 80L102 96L80 146L58 96L14 80L58 64Z" fill="rgba(165,243,252,0.5)" stroke="#ffffff" strokeWidth="2.5" />
+              <path d="M28 28L132 132M132 28L28 132" stroke="#bae6fd" strokeWidth="2.2" />
+            </svg>
+          </div>
+        );
+
       default:
         return null;
     }

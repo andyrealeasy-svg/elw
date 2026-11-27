@@ -61,6 +61,17 @@ interface ArenaOverlaysProps {
   // Liora
   lioraWorldTurns?: number;
   lioraShelterTurns?: number;
+  // Alaric
+  alaricVowTurns?: number;
+  alaricFaithStacks?: number;
+  alaricLastVowCharges?: number;
+  alaricCovenantTurns?: number;
+  alaricCovenantAtkPct?: number;
+  alaricCovenantDefPct?: number;
+  // Miriel
+  mirielMirrorTurns?: number;
+  mirielImprints?: number;
+  mirielImprintExpireTurns?: number;
 }
 
 export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
@@ -106,7 +117,16 @@ export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
   cmhOverbeatTurns = 0,
   cmhFinalDropTurns = 0,
   lioraWorldTurns = 0,
-  lioraShelterTurns = 0
+  lioraShelterTurns = 0,
+  alaricVowTurns = 0,
+  alaricFaithStacks = 0,
+  alaricLastVowCharges = 0,
+  alaricCovenantTurns = 0,
+  alaricCovenantAtkPct = 0,
+  alaricCovenantDefPct = 0,
+  mirielMirrorTurns = 0,
+  mirielImprints = 0,
+  mirielImprintExpireTurns = 0,
 }) => {
   const isCircuitActive = circuitTurns > 0;
   const isAzureGardenActive = gardenTurns > 0;
@@ -117,9 +137,66 @@ export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
   const isCMHRaveActive = cmhFullRaveTurns > 0 || cmhOverbeatTurns > 0;
   const isLioraWorldActive = lioraWorldTurns > 0;
   const isLioraShelterActive = lioraShelterTurns > 0;
+  const isAlaricVowActive = alaricVowTurns > 0;
+  const isAlaricCovenantActive = alaricCovenantTurns > 0;
+  const isMirielMirrorActive = mirielMirrorTurns > 0;
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-15">
+      {/* Miriel Distorted Mirror Arena Field */}
+      <AnimatePresence>
+        {isMirielMirrorActive && (
+          <motion.div
+            key="miriel-mirror-field-arena"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35 }}
+            className="absolute inset-0 pointer-events-none overflow-hidden"
+          >
+            <div className="absolute bottom-0 left-0 right-0 h-44 bg-gradient-to-t from-cyan-950/35 via-sky-950/15 to-transparent" />
+            <div className="absolute inset-0 border border-cyan-300/30 rounded-2xl sm:rounded-3xl shadow-[inset_0_0_28px_rgba(34,211,238,0.16)]" />
+            {/* Left & Right Angled Mirror Prism Corner Frames */}
+            <svg className="absolute inset-0 w-full h-full opacity-55" viewBox="0 0 1000 500" preserveAspectRatio="none" fill="none">
+              <path d="M0 110L48 54V225L0 265M1000 110L952 54V225L1000 265" stroke="#67e8f9" strokeWidth="1.5" strokeOpacity="0.6" />
+              <path d="M180 495L500 355L820 495M310 495L500 398L690 495" stroke="#a5f3fc" strokeWidth="1.2" strokeOpacity="0.45" />
+              <polygon points="500,348 585,402 558,478 442,478 415,402" stroke="#67e8f9" strokeWidth="1.4" strokeOpacity="0.55" fill="rgba(8,145,178,0.08)" />
+            </svg>
+            {/* Lightweight CSS-twinkling Mirror Shard Motes */}
+            {[
+              { left: '14%', top: '34%', delay: '0s' },
+              { left: '28%', top: '62%', delay: '0.7s' },
+              { left: '46%', top: '24%', delay: '1.3s' },
+              { left: '58%', top: '58%', delay: '0.4s' },
+              { left: '74%', top: '32%', delay: '1.1s' },
+              { left: '86%', top: '66%', delay: '1.7s' },
+            ].map((mote, i) => (
+              <div
+                key={i}
+                className="anim-sparkle-twinkle absolute w-1.5 h-1.5 rotate-45 bg-cyan-200/80 shadow-[0_0_6px_rgba(34,211,238,0.9)]"
+                style={{ left: mote.left, top: mote.top, animationDelay: mote.delay }}
+              />
+            ))}
+            {/* 3 Diegetic Imprint Resonance Crystals on the Mirror Horizon */}
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center gap-3 opacity-85">
+              {[0, 1, 2].map((pip) => (
+                <span
+                  key={pip}
+                  className={cn(
+                    "w-2.5 h-2.5 rotate-45 border transition-all duration-300",
+                    pip < mirielImprints
+                      ? mirielImprints >= 3
+                        ? "bg-white border-cyan-100 scale-125 shadow-[0_0_10px_rgba(165,243,252,1)]"
+                        : "bg-cyan-300 border-cyan-100 shadow-[0_0_6px_rgba(34,211,238,0.8)]"
+                      : "bg-cyan-950/40 border-cyan-400/40"
+                  )}
+                />
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <AnimatePresence>
         {(isLioraWorldActive || isLioraShelterActive) && (
           <motion.div
@@ -586,6 +663,104 @@ export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
                 ? 'border-rose-500/35 shadow-[inset_0_0_30px_rgba(239,68,68,0.2)]' 
                 : 'border-amber-500/25 shadow-[inset_0_0_24px_rgba(245,158,11,0.15)]'
             }`} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 8b. Alaric Sacred Vow & Covenant Sanctuary Floor Overlay */}
+      <AnimatePresence>
+        {(isAlaricCovenantActive || isAlaricVowActive) && (
+          <motion.div
+            key="alaric-covenant-arena"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45 }}
+            className="absolute inset-0"
+          >
+            {/* Consecrated Ground Gradient */}
+            <div
+              className={cn(
+                "absolute bottom-0 left-0 right-0 transition-opacity duration-300",
+                isAlaricCovenantActive
+                  ? "h-40 bg-gradient-to-t from-amber-950/45 via-amber-800/15 to-transparent"
+                  : "h-24 bg-gradient-to-t from-amber-950/25 via-stone-900/10 to-transparent"
+              )}
+            />
+
+            {/* Twin Vertical Cathedral Light Beams (Pure CSS gradient, zero blur filter) */}
+            {isAlaricCovenantActive && (
+              <>
+                <div
+                  className="absolute bottom-0 left-[14%] w-16 sm:w-24 h-3/4 opacity-45 anim-subtle-pulse"
+                  style={{ background: "linear-gradient(to top, rgba(251,191,36,0.24) 0%, rgba(254,243,199,0.08) 55%, transparent 100%)" }}
+                />
+                <div
+                  className="absolute bottom-0 right-[14%] w-16 sm:w-24 h-3/4 opacity-45 anim-subtle-pulse"
+                  style={{ animationDelay: "1s", background: "linear-gradient(to top, rgba(251,191,36,0.24) 0%, rgba(254,243,199,0.08) 55%, transparent 100%)" }}
+                />
+              </>
+            )}
+
+            {/* Perspective Sacred Altar Floor Mandala SVG */}
+            <svg
+              className={cn(
+                "absolute bottom-0 left-0 w-full h-28 sm:h-32",
+                isAlaricCovenantActive ? "opacity-75 anim-subtle-pulse" : "opacity-40"
+              )}
+              viewBox="0 0 800 130"
+              preserveAspectRatio="none"
+              fill="none"
+            >
+              <ellipse
+                cx="400"
+                cy="95"
+                rx={isAlaricCovenantActive ? 310 : 230}
+                ry={isAlaricCovenantActive ? 28 : 19}
+                stroke={isAlaricCovenantActive ? "#fbbf24" : "#d97706"}
+                strokeWidth="1.5"
+                strokeDasharray="12 6"
+              />
+              <ellipse
+                cx="400"
+                cy="95"
+                rx={isAlaricCovenantActive ? 215 : 150}
+                ry={isAlaricCovenantActive ? 18 : 12}
+                stroke="#fde68a"
+                strokeWidth="1.2"
+              />
+              {isAlaricCovenantActive && (
+                <>
+                  <polygon
+                    points="400,68 515,95 400,122 285,95"
+                    stroke="#fef3c7"
+                    strokeWidth="1.4"
+                    fill="rgba(245,158,11,0.09)"
+                  />
+                  <line x1="120" y1="95" x2="680" y2="95" stroke="rgba(251,191,36,0.35)" strokeWidth="1" />
+                </>
+              )}
+            </svg>
+
+            {/* Lightweight GPU-animated Golden Altar Embers (Covenant active) */}
+            {isAlaricCovenantActive && (
+              <>
+                <span style={{ left: "22%", bottom: "26px" }} className="absolute text-[11px] text-amber-200 anim-float-particle select-none">✦</span>
+                <span style={{ right: "24%", bottom: "24px", animationDelay: "1.1s" }} className="absolute text-[11px] text-yellow-200 anim-float-particle select-none">✦</span>
+                <span style={{ left: "38%", bottom: "18px", animationDelay: "0.6s" }} className="absolute text-[9px] text-amber-300 anim-sparkle-twinkle select-none">◆</span>
+                <span style={{ right: "38%", bottom: "18px", animationDelay: "1.6s" }} className="absolute text-[9px] text-amber-300 anim-sparkle-twinkle select-none">◆</span>
+              </>
+            )}
+
+            {/* Sanctuary Perimeter Rim */}
+            <div
+              className={cn(
+                "absolute inset-0 rounded-2xl border",
+                isAlaricCovenantActive
+                  ? "border-amber-400/35 shadow-[inset_0_0_28px_rgba(245,158,11,0.16)]"
+                  : "border-amber-500/20 shadow-[inset_0_0_16px_rgba(217,119,6,0.09)]"
+              )}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -1186,6 +1361,68 @@ export const BattleArenaOverlays: React.FC<ArenaOverlaysProps> = React.memo(({
             >
               <span>🪞</span>
               <span>ЗЕФИР: ЗЕРКАЛЬНАЯ ПРИЗМА</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Alaric: Sacred Vow & Covenant Field Status */}
+        <AnimatePresence>
+          {(alaricVowTurns > 0 || alaricCovenantTurns > 0 || alaricFaithStacks > 0) && (
+            <motion.div
+              key="badge-alaric-sanctuary"
+              initial={{ y: -15, opacity: 0, scale: 0.9 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: -15, opacity: 0, scale: 0.9 }}
+              className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#1c1408]/95 border border-amber-400/85 shadow-[0_0_14px_rgba(245,158,11,0.45)] text-[9px] sm:text-[10px] font-black text-amber-100 uppercase whitespace-nowrap"
+            >
+              <span>⚖️</span>
+              <span>АЛАРИК</span>
+              <span className={cn(
+                "px-1.5 py-0.2 rounded-full text-[8px] border font-mono",
+                alaricFaithStacks >= 7
+                  ? "bg-amber-600/80 text-white border-yellow-200 shadow-[0_0_8px_rgba(253,224,71,0.6)]"
+                  : "bg-amber-950/90 text-amber-300 border-amber-500/40"
+              )}>
+                Долг {alaricFaithStacks}/8
+              </span>
+              {alaricVowTurns > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-stone-900/90 text-amber-200 text-[8px] border border-amber-400/40 font-mono">
+                  Обет {alaricVowTurns}х ({alaricLastVowCharges}/2)
+                </span>
+              )}
+              {alaricCovenantTurns > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-yellow-900/90 text-yellow-200 text-[8px] border border-yellow-300/50 font-mono">
+                  Завет {alaricCovenantTurns}х (+{alaricCovenantAtkPct}% ATK / +{alaricCovenantDefPct}% DEF)
+                </span>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {/* Miriel: Distorted Mirror & Imprint Status */}
+        <AnimatePresence>
+          {(mirielMirrorTurns > 0 || mirielImprints > 0) && (
+            <motion.div
+              key="badge-miriel-mirror"
+              initial={{ y: -15, opacity: 0, scale: 0.9 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: -15, opacity: 0, scale: 0.9 }}
+              className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#041824]/95 border border-cyan-400/85 shadow-[0_0_14px_rgba(34,211,238,0.45)] text-[9px] sm:text-[10px] font-black text-cyan-100 uppercase whitespace-nowrap"
+            >
+              <span>🪞</span>
+              <span>МИРИЭЛЬ</span>
+              {mirielMirrorTurns > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-cyan-950/90 text-cyan-200 text-[8px] border border-cyan-400/40 font-mono">
+                  Зеркало {mirielMirrorTurns}х
+                </span>
+              )}
+              <span className={cn(
+                "px-1.5 py-0.2 rounded-full text-[8px] border font-mono",
+                mirielImprints >= 3
+                  ? "bg-cyan-600/80 text-white border-sky-100 shadow-[0_0_8px_rgba(165,243,252,0.65)]"
+                  : "bg-slate-900/90 text-cyan-300 border-cyan-500/40"
+              )}>
+                Отп. {mirielImprints}/3{mirielImprints >= 3 && mirielImprintExpireTurns > 0 ? ` (${mirielImprintExpireTurns}х)` : ''}
+              </span>
             </motion.div>
           )}
         </AnimatePresence>

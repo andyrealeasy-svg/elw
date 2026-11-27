@@ -1,5 +1,5 @@
 import { Combatant, Skill, Element, Artifact, ArtifactSlot, StatType, BattleState, Rarity, ArtifactSet, Dungeon, ArtifactSubStat, PlayerProfile, LioraEchoCapture, LioraEchoPayload } from "./types";
-import { hasEchoDebuffOrMark, triggerCinderEcho } from './lib/echoes';
+import { hasEchoDebuffOrMark, hasEchoStatusOrDebuff, triggerCinderEcho, triggerOathEchoHit, triggerOathEchoRedirect, consumeOathEchoUltStacks, triggerMirrorTouchEchoRedirect, refreshMirrorTouchEchoResonance, triggerSignalEchoHit, triggerInkOathEcho, triggerInkOathMoYanPersonal, grantHuntInstinctStack, consumeHuntInstinctDischarge } from './lib/echoes';
 import { playCritSound, playVairenFlowerBloomSound, playVairenSeedAbsorbSound, playVairenGrandBloomSound, playHofmannitaDropSound } from "./lib/sound";
 import { SPLASH_IMAGES } from "./lib/images";
 
@@ -542,6 +542,9 @@ export const applyLioraEcho = (
     target.stats.hp += actualHealing;
     if (floatText) floatText(target.uid, `+${actualHealing} ЭХО`, 'text-emerald-300 text-sm font-bold');
     if (playEffect) playEffect(target.uid, 'liora_echo');
+    if (liora.buffs.echoInkOathAtkPct) {
+      triggerInkOathEcho(liora, state.playerParty, log, floatText, state.activeUnit?.uid);
+    }
   });
 
   if (liora.constellation >= 6) {
@@ -627,8 +630,728 @@ export const advanceLioraTurn = (
   }
 };
 
+export const getAlaricCovenantBaseTiers = (stacksCount: number): { atkPct: number; defPct: number } => {
+  if (stacksCount >= 7) return { atkPct: 20, defPct: 12 };
+  if (stacksCount >= 5) return { atkPct: 16, defPct: 10 };
+  if (stacksCount >= 3) return { atkPct: 12, defPct: 8 };
+  if (stacksCount >= 1) return { atkPct: 8, defPct: 5 };
+  return { atkPct: 0, defPct: 0 };
+};
+
+export const syncAlaricCovenantFieldStats = (state?: BattleState) => {
+  if (!state) return;
+  const alaric = state.playerParty.find(p => p.id === 'alaric' && p.stats.hp > 0);
+  const field = alaric?.buffs.alaricCovenantField;
+  const isActive = Boolean(alaric && field && field.turns > 0);
+  const currentStacks = alaric?.buffs.alaricFaithStacks?.length || 0;
+  const c6BonusPp = (isActive && alaric && alaric.constellation >= 6) ? currentStacks * 2 : 0;
+  const effectiveAtkPct = isActive && field ? field.atkPct + c6BonusPp : 0;
+  const effectiveDefPct = isActive && field ? field.defPct + c6BonusPp : 0;
+
+  state.playerParty.forEach(p => {
+    const prevAtkDelta = p.buffs.alaricCovenantAtkDelta || 0;
+    const prevDefDelta = p.buffs.alaricCovenantDefDelta || 0;
+    if (prevAtkDelta !== 0) {
+      p.stats.atk = Math.max(1, p.stats.atk - prevAtkDelta);
+    }
+    if (prevDefDelta !== 0) {
+      p.stats.def = Math.max(1, p.stats.def - prevDefDelta);
+    }
+
+    if (isActive && p.stats.hp > 0) {
+      const baseAtk = p.stats.baseAtk ?? p.stats.atk;
+      const baseDef = p.stats.baseDef ?? p.stats.def;
+      const nextAtkDelta = Math.round(baseAtk * (effectiveAtkPct / 100));
+      const nextDefDelta = Math.round(baseDef * (effectiveDefPct / 100));
+      p.stats.atk += nextAtkDelta;
+      p.stats.def += nextDefDelta;
+      p.buffs.alaricCovenantAtkDelta = nextAtkDelta;
+      p.buffs.alaricCovenantDefDelta = nextDefDelta;
+    } else {
+      p.buffs.alaricCovenantAtkDelta = 0;
+      p.buffs.alaricCovenantDefDelta = 0;
+    }
+  });
+};
+
+export const grantAlaricFaithStacks = (
+  alaric: Combatant,
+  count: number,
+  state?: BattleState,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  log?: (msg: string) => void,
+) => {
+  if (alaric.stats.hp <= 0 || count <= 0) return;
+  const stacks = alaric.buffs.alaricFaithStacks || (alaric.buffs.alaricFaithStacks = []);
+  const isAlaricOwnTurn = state?.activeUnit?.uid === alaric.uid;
+  let gained = 0;
+  for (let i = 0; i < count; i++) {
+    if (stacks.length < 8) {
+      stacks.push({ turns: 3, fresh: isAlaricOwnTurn });
+      gained++;
+    }
+  }
+  if (gained > 0) {
+    if (floatText) floatText(alaric.uid, `⚖️ ДОЛГ ВЕРЫ +${gained} (${stacks.length}/8)`, "text-amber-300 font-bold text-xs");
+    if (log) log(`${alaric.name} получает +${gained} стак(а) «Долга веры» (${stacks.length}/8).`);
+
+    // C2: Once per turn, when Alaric gains a stack of Faith Debt, heal all allies except Alaric by 2% of Alaric's max HP
+    if (alaric.constellation >= 2 && !alaric.buffs.alaricC2HealUsedThisTurn && state) {
+      alaric.buffs.alaricC2HealUsedThisTurn = true;
+      const c2Heal = Math.max(1, Math.round(alaric.stats.maxHp * 0.02));
+      state.playerParty.forEach(ally => {
+        if (ally.uid !== alaric.uid && ally.stats.hp > 0) {
+          const prev = ally.stats.hp;
+          ally.stats.hp = Math.min(ally.stats.maxHp, ally.stats.hp + c2Heal);
+          const healed = ally.stats.hp - prev;
+          if (healed > 0 && floatText) floatText(ally.uid, `+${healed} HP (C2)`, "text-emerald-300 font-bold text-xs");
+        }
+      });
+      if (log) log(`C2 Аларика «Бремя разделённой веры»: союзники восстанавливают ${c2Heal} HP.`);
+    }
+
+    if (alaric.constellation >= 6 && alaric.buffs.alaricCovenantField && alaric.buffs.alaricCovenantField.turns > 0) {
+      syncAlaricCovenantFieldStats(state);
+    }
+  }
+};
+
+export const addAlaricFaithFromDamage = (
+  alaric: Combatant,
+  faithDamageAmount: number,
+  state?: BattleState,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  log?: (msg: string) => void,
+) => {
+  if (alaric.stats.hp <= 0 || faithDamageAmount <= 0) return;
+  const threshold = Math.max(1, Math.floor(alaric.stats.maxHp * 0.08));
+  const currentProgress = (alaric.buffs.alaricFaithProgress || 0) + faithDamageAmount;
+  const stacksEarned = Math.floor(currentProgress / threshold);
+  alaric.buffs.alaricFaithProgress = currentProgress % threshold;
+  if (stacksEarned > 0) {
+    grantAlaricFaithStacks(alaric, stacksEarned, state, floatText, log);
+  }
+};
+
+export const splitAlaricShieldDamage = (
+  alaric: Combatant,
+  incomingDmg: number,
+  ignoreShields: boolean,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+): { hpDmg: number; absorbedByShield: number; shieldBroken: boolean } => {
+  if (incomingDmg <= 0) return { hpDmg: 0, absorbedByShield: 0, shieldBroken: false };
+  if (!ignoreShields && alaric.buffs.shield && alaric.buffs.shield > 0) {
+    const piercedDmg = Math.floor(incomingDmg * 0.30);
+    const shieldPart = incomingDmg - piercedDmg;
+    const absorbedByShield = Math.min(alaric.buffs.shield, shieldPart);
+    alaric.buffs.shield -= absorbedByShield;
+    const overflowToHp = shieldPart - absorbedByShield;
+    const shieldBroken = shieldPart > absorbedByShield;
+    if (absorbedByShield > 0 && floatText) {
+      floatText(alaric.uid, shieldBroken ? `ЩИТ СЛОМАН (-${piercedDmg + overflowToHp})` : `БЛОК (-${piercedDmg} сквозь щит)`, "text-amber-200 font-bold text-xs");
+    }
+    if (playEffect) playEffect(alaric.uid, shieldBroken ? "shake" : "shield");
+    return {
+      hpDmg: piercedDmg + overflowToHp,
+      absorbedByShield,
+      shieldBroken,
+    };
+  }
+  return { hpDmg: incomingDmg, absorbedByShield: 0, shieldBroken: false };
+};
+
+export const tryAlaricFatalSave = (
+  alaric: Combatant,
+  hpDmgToApply: number,
+  absorbedByShield: number,
+  isRedirected: boolean,
+  state?: BattleState,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+): boolean => {
+  if (alaric.stats.hp <= 0 || alaric.stats.hp - hpDmgToApply > 0) return false;
+
+  const chargesLeft = alaric.buffs.alaricLastVowCharges ?? 2;
+  const vowActive = (alaric.buffs.alaricVowTurns || 0) > 0;
+
+  if (vowActive && chargesLeft > 0) {
+    const prevHp = alaric.stats.hp;
+    const actualLost = Math.min(prevHp, hpDmgToApply);
+    alaric.buffs.alaricLastVowCharges = chargesLeft - 1;
+    const healAmount = Math.max(1, Math.round(alaric.stats.maxHp * 0.50));
+    alaric.stats.hp = Math.min(alaric.stats.maxHp, 1 + healAmount);
+    if (floatText) {
+      floatText(alaric.uid, `⚖️ ПОСЛЕДНИЙ ОБЕТ! (${alaric.buffs.alaricLastVowCharges}/2)`, "text-amber-300 font-black text-sm");
+      floatText(alaric.uid, `+${healAmount} HP`, "text-emerald-300 font-black");
+    }
+    if (playEffect) playEffect(alaric.uid, "alaric_last_vow");
+    if (log) log(`«Последний обет» спасает ${alaric.name}! Восстановлено ${healAmount} HP (осталось спасений: ${alaric.buffs.alaricLastVowCharges}).`);
+
+    const faithDamage = actualLost + (isRedirected && alaric.constellation >= 1 ? absorbedByShield : 0);
+    addAlaricFaithFromDamage(alaric, faithDamage, state, floatText, log);
+
+    if (alaric.constellation >= 3) {
+      grantAlaricFaithStacks(alaric, 2, state, floatText, log);
+      if (state) {
+        if (log) log(`C3 «Свидетель последней клятвы»: ${alaric.name} наносит всем врагам 200% DEF Geo-урона!`);
+        state.enemyParty.forEach(enemy => {
+          if (enemy.stats.hp > 0) {
+            dealDamage(alaric, enemy, 2.0, "Geo", log, floatText, playEffect, 1, { ...state, isSubDmg: true, alaricRedirectDamage: true });
+          }
+        });
+      }
+    }
+    return true;
+  }
+
+  if (chargesLeft <= 0 && alaric.constellation >= 6 && !alaric.buffs.alaricC6SaveUsed) {
+    const prevHp = alaric.stats.hp;
+    const actualLost = Math.min(prevHp, hpDmgToApply);
+    alaric.buffs.alaricC6SaveUsed = true;
+    const healAmount = Math.max(1, Math.round(alaric.stats.maxHp * 0.20));
+    alaric.stats.hp = Math.min(alaric.stats.maxHp, 1 + healAmount);
+    if (floatText) {
+      floatText(alaric.uid, `🏛️ И ПОКА ДЛИТСЯ ОБЕТ! (C6)`, "text-yellow-300 font-black text-sm");
+      floatText(alaric.uid, `+${healAmount} HP`, "text-emerald-300 font-black");
+    }
+    if (playEffect) playEffect(alaric.uid, "alaric_last_vow");
+    if (log) log(`C6 «И пока длится обет» спасает ${alaric.name}! Восстановлено ${healAmount} HP (1/1 за бой).`);
+
+    const faithDamage = actualLost + (isRedirected && alaric.constellation >= 1 ? absorbedByShield : 0);
+    addAlaricFaithFromDamage(alaric, faithDamage, state, floatText, log);
+    return true;
+  }
+
+  return false;
+};
+
+export const applyAlaricRedirectedDamage = (
+  alaric: Combatant,
+  redirectedDmg: number,
+  state: BattleState | undefined,
+  log: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  if (alaric.stats.hp <= 0 || redirectedDmg <= 0) return;
+  const prevHp = alaric.stats.hp;
+  const { hpDmg, absorbedByShield } = splitAlaricShieldDamage(alaric, redirectedDmg, false, floatText, playEffect);
+  if (floatText) floatText(alaric.uid, `🛡️-${redirectedDmg} (Обет)`, "text-amber-300 font-bold text-xs");
+  if (playEffect) playEffect(alaric.uid, "alaric_redirect");
+
+  if (tryAlaricFatalSave(alaric, hpDmg, absorbedByShield, true, state, log, floatText, playEffect)) {
+    triggerOathEchoRedirect(alaric, floatText, log);
+    triggerPenitentVowSet(alaric, state, log, floatText, playEffect);
+    return;
+  }
+
+  if ((alaric.buffs.distortionImmortal || (state as any)?.isDistortionMode) && alaric.stats.hp - hpDmg <= 0) {
+    const reviveHp = Math.max(1, Math.floor(alaric.stats.maxHp * 0.50));
+    alaric.stats.hp = reviveHp;
+    if (floatText) floatText(alaric.uid, "🌀 ИСКАЖЕНИЕ: ВОСКРЕШЕНИЕ (+50% HP)", "text-purple-300 font-black text-xs");
+    if (playEffect) playEffect(alaric.uid, "heal");
+    addAlaricFaithFromDamage(alaric, Math.min(prevHp, hpDmg) + (alaric.constellation >= 1 ? absorbedByShield : 0), state, floatText, log);
+    triggerOathEchoRedirect(alaric, floatText, log);
+    triggerPenitentVowSet(alaric, state, log, floatText, playEffect);
+    return;
+  }
+
+  alaric.stats.hp = Math.max(0, Math.round(alaric.stats.hp - hpDmg));
+  const actualHpLost = Math.max(0, prevHp - alaric.stats.hp);
+  if (alaric.stats.hp > 0) {
+    const faithDamage = actualHpLost + (alaric.constellation >= 1 ? absorbedByShield : 0);
+    addAlaricFaithFromDamage(alaric, faithDamage, state, floatText, log);
+    triggerOathEchoRedirect(alaric, floatText, log);
+    triggerPenitentVowSet(alaric, state, log, floatText, playEffect);
+  } else if (state) {
+    delete alaric.buffs.alaricCovenantField;
+    syncAlaricCovenantFieldStats(state);
+  }
+};
+
+export const advanceAlaricTurn = (
+  unit: Combatant,
+  state?: BattleState,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+) => {
+  if (unit.id !== 'alaric' || !state) return;
+  const alaric = unit;
+
+  alaric.buffs.alaricC2HealUsedThisTurn = false;
+
+  // Tick Sacred Vow across entire party when Alaric finishes his own turn
+  let vowExpired = false;
+  state.playerParty.forEach(p => {
+    if ((p.buffs.alaricVowTurns || 0) > 0) {
+      if (p.buffs.alaricVowFresh) {
+        p.buffs.alaricVowFresh = false;
+      } else {
+        p.buffs.alaricVowTurns!--;
+        if (p.buffs.alaricVowTurns === 0) {
+          delete p.buffs.alaricVowOwnerUid;
+          delete p.buffs.alaricVowFresh;
+          if (p.uid === alaric.uid) vowExpired = true;
+        }
+      }
+    }
+  });
+  if (vowExpired) {
+    if (floatText) floatText(alaric.uid, "«Священный обет» истёк", "text-amber-200 text-xs");
+    if (log) log(`Действие «Священного обета» Аларика завершилось.`);
+  }
+
+  // Faith Debt stacks persist until the end of battle (no turn expiration)
+
+  // Tick Covenant field duration
+  if (alaric.buffs.alaricCovenantField && alaric.buffs.alaricCovenantField.turns > 0) {
+    if (alaric.buffs.alaricCovenantField.fresh) {
+      alaric.buffs.alaricCovenantField.fresh = false;
+    } else {
+      alaric.buffs.alaricCovenantField.turns--;
+      if (alaric.buffs.alaricCovenantField.turns <= 0) {
+        delete alaric.buffs.alaricCovenantField;
+        syncAlaricCovenantFieldStats(state);
+        if (floatText) floatText(alaric.uid, "Поле Завета рассеялось", "text-amber-200 text-xs");
+        if (log) log(`Поле «Завета непоколебимой веры» рассеялось.`);
+      }
+    }
+  }
+};
+
+export const tickMirielEnemyTurnStart = (enemy: Combatant) => {
+  enemy.buffs.mirielC2HitThisTurn = false;
+
+  if ((enemy.buffs.mirielCryoResTurns || 0) > 0) {
+    enemy.buffs.mirielCryoResTurns = enemy.buffs.mirielCryoResTurns! - 1;
+    if (enemy.buffs.mirielCryoResTurns <= 0) {
+      enemy.buffs.mirielCryoResTurns = 0;
+      enemy.buffs.mirielCryoResStacks = 0;
+      enemy.buffs.mirielCryoResPerStack = 0;
+    }
+  }
+
+  if ((enemy.buffs.mirielDistortionTurns || 0) > 0) {
+    if (enemy.buffs.mirielDistortionFresh) {
+      enemy.buffs.mirielDistortionFresh = false;
+    } else {
+      enemy.buffs.mirielDistortionTurns = enemy.buffs.mirielDistortionTurns! - 1;
+      if (enemy.buffs.mirielDistortionTurns <= 0) {
+        enemy.buffs.mirielDistortionTurns = 0;
+      }
+    }
+  }
+};
+
+export const tickMirielEnemyTurnEnd = (enemy: Combatant) => {
+  if ((enemy.buffs.mirielFragileTurns || 0) > 0) {
+    enemy.buffs.mirielFragileTurns = enemy.buffs.mirielFragileTurns! - 1;
+    if (enemy.buffs.mirielFragileTurns <= 0) {
+      enemy.buffs.mirielFragileTurns = 0;
+    }
+  }
+  if ((enemy.buffs.mirielLastEchoTurns || 0) > 0) {
+    enemy.buffs.mirielLastEchoTurns = enemy.buffs.mirielLastEchoTurns! - 1;
+    if (enemy.buffs.mirielLastEchoTurns <= 0) {
+      enemy.buffs.mirielLastEchoTurns = 0;
+    }
+  }
+};
+
+export const triggerPenitentVowSet = (
+  wearer: Combatant | undefined,
+  state: BattleState | undefined,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  if (!wearer || wearer.isEnemy || wearer.stats.hp <= 0 || !wearer.buffs.penitentVow4pc || !state) return;
+  if (wearer.buffs.penitentVowUsedThisTurn) return;
+  wearer.buffs.penitentVowUsedThisTurn = true;
+
+  const healMult = 1 + (wearer.buffs.healBoost || 0) / 100;
+  const allyHealRaw = Math.max(1, Math.round(wearer.stats.def * 0.30 * healMult));
+  const wearerHealRaw = Math.max(1, Math.round(wearer.stats.def * 0.15 * healMult));
+
+  state.playerParty.forEach(ally => {
+    if (ally.stats.hp <= 0) return;
+
+    const targetHeal = ally.uid === wearer.uid ? wearerHealRaw : allyHealRaw;
+    const actualHeal = Math.min(ally.stats.maxHp - ally.stats.hp, targetHeal);
+    if (actualHeal > 0) {
+      ally.stats.hp += actualHeal;
+      if (floatText) {
+        floatText(
+          ally.uid,
+          ally.uid === wearer.uid ? `+${actualHeal} HP (Вериги 50%)` : `+${actualHeal} HP (Вериги)`,
+          ally.uid === wearer.uid ? "text-amber-200 font-bold text-xs" : "text-emerald-300 font-bold text-xs",
+        );
+      }
+      if (playEffect) playEffect(ally.uid, "heal");
+    }
+
+    const prevAtkDelta = ally.buffs.penitentVowAtkDelta || 0;
+    const prevDefDelta = ally.buffs.penitentVowDefDelta || 0;
+    if (prevAtkDelta === 0 && prevDefDelta === 0) {
+      const baseAtk = ally.stats.baseAtk ?? ally.stats.atk;
+      const baseDef = ally.stats.baseDef ?? ally.stats.def;
+      const atkDelta = Math.round(baseAtk * 0.15);
+      const defDelta = Math.round(baseDef * 0.15);
+      ally.stats.atk += atkDelta;
+      ally.stats.def += defDelta;
+      ally.buffs.penitentVowAtkDelta = atkDelta;
+      ally.buffs.penitentVowDefDelta = defDelta;
+    }
+    ally.buffs.penitentVowBuffTurns = 2;
+    ally.buffs.penitentVowBuffFresh = state.activeUnit?.uid === ally.uid;
+  });
+
+  if (floatText) {
+    floatText(wearer.uid, "⛓️ ВЕРИГИ: +15% ATK/DEF ОТРЯДУ", "text-amber-300 font-black text-xs");
+  }
+  if (log) {
+    log(`«Вериги Искупления» (${wearer.name}): союзники исцелены на ${allyHealRaw} HP (носитель на ${wearerHealRaw} HP), отряд получает +15% ATK и +15% DEF на 2 хода.`);
+  }
+  if (wearer.buffs.echoInkOathAtkPct) {
+    triggerInkOathEcho(wearer, state.playerParty, log, floatText, state.activeUnit?.uid);
+  }
+};
+
+export const applyFrostGlassEffect = (
+  wearer: Combatant | undefined,
+  enemiesToShred: Combatant[],
+  state: BattleState | undefined,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  reasonLabel?: string,
+) => {
+  if (!wearer || wearer.isEnemy || wearer.stats.hp <= 0 || !wearer.buffs.frostGlass4pc || !state) return;
+
+  let appliedResShred = false;
+  enemiesToShred.forEach(enemy => {
+    if (enemy && enemy.isEnemy && enemy.stats.hp > 0) {
+      enemy.buffs.frostGlassResDownTurns = 2;
+      appliedResShred = true;
+      if (floatText) floatText(enemy.uid, "🪞 RES -12% (Зазеркалье)", "text-cyan-300 font-bold text-xs");
+    }
+  });
+
+  let pushedAtb = false;
+  if (!wearer.buffs.frostGlassAtbUsedThisTurn) {
+    wearer.buffs.frostGlassAtbUsedThisTurn = true;
+    pushedAtb = true;
+    state.playerParty.forEach(ally => {
+      if (ally.stats.hp > 0) {
+        const beforeAtb = ally.atb;
+        ally.atb = Math.min(100, ally.atb + 10);
+        const gain = ally.atb - beforeAtb;
+        if (gain > 0) {
+          ally.buffs.frostGlassAtbGainPending = (ally.buffs.frostGlassAtbGainPending || 0) + gain;
+        }
+        if (floatText) floatText(ally.uid, "+10% ATB", "text-sky-300 font-bold text-xs");
+      }
+    });
+  }
+
+  if ((appliedResShred || pushedAtb) && log) {
+    const parts: string[] = [];
+    if (appliedResShred) parts.push("RES врагов -12% (2 х.)");
+    if (pushedAtb) parts.push("ATB отряда +10%");
+    log(`«Ледяное Зазеркалье» (${wearer.name}${reasonLabel ? ` • ${reasonLabel}` : ''}): ${parts.join(', ')}.`);
+  }
+};
+
+export const startArtifactSetTurn = (unit: Combatant) => {
+  if (!unit || unit.isEnemy) return;
+  unit.buffs.penitentVowUsedThisTurn = false;
+  unit.buffs.frostGlassAtbUsedThisTurn = false;
+};
+
+export const advanceArtifactSetTurn = (
+  unit: Combatant,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+) => {
+  if (!unit || unit.isEnemy) return;
+  if ((unit.buffs.penitentVowBuffTurns || 0) > 0) {
+    if (unit.buffs.penitentVowBuffFresh) {
+      unit.buffs.penitentVowBuffFresh = false;
+    } else {
+      unit.buffs.penitentVowBuffTurns = unit.buffs.penitentVowBuffTurns! - 1;
+      if (unit.buffs.penitentVowBuffTurns <= 0) {
+        unit.buffs.penitentVowBuffTurns = 0;
+        const atkDelta = unit.buffs.penitentVowAtkDelta || 0;
+        const defDelta = unit.buffs.penitentVowDefDelta || 0;
+        if (atkDelta !== 0) {
+          unit.stats.atk = Math.max(1, unit.stats.atk - atkDelta);
+        }
+        if (defDelta !== 0) {
+          unit.stats.def = Math.max(1, unit.stats.def - defDelta);
+        }
+        unit.buffs.penitentVowAtkDelta = 0;
+        unit.buffs.penitentVowDefDelta = 0;
+        if (floatText) floatText(unit.uid, "Бафф Вериг истёк", "text-amber-200/80 text-xs");
+        if (log) log(`Эффект «Вериг Искупления» (+15% ATK/DEF) у ${unit.name} завершился.`);
+      }
+    }
+  }
+};
+
+export const tickArtifactSetEnemyTurnStart = (enemy: Combatant) => {
+  if ((enemy.buffs.frostGlassResDownTurns || 0) > 0) {
+    enemy.buffs.frostGlassResDownTurns = enemy.buffs.frostGlassResDownTurns! - 1;
+    if (enemy.buffs.frostGlassResDownTurns <= 0) {
+      enemy.buffs.frostGlassResDownTurns = 0;
+    }
+  }
+};
+
+export const triggerMirielMirrorShatter = (
+  miriel: Combatant,
+  state: BattleState,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  const redirectedEnemiesMap = miriel.buffs.mirielRedirectedEnemies || {};
+  const redirectedEnemyCount = Object.keys(redirectedEnemiesMap).length;
+
+  miriel.buffs.mirielMirrorTurns = 0;
+  miriel.buffs.mirielMirrorFresh = false;
+  miriel.buffs.mirielImprints = 0;
+  miriel.buffs.mirielImprintExpireTurns = 0;
+  miriel.buffs.mirielImprintExpireFresh = false;
+  miriel.buffs.mirielRedirectedEnemies = {};
+
+  const c6BonusMult = miriel.constellation >= 6 ? redirectedEnemyCount * 1.0 : 0;
+  const totalMult = 1.0 + c6BonusMult;
+
+  if (playEffect) {
+    playEffect(miriel.uid, "miriel_shatter");
+    playEffect(miriel.uid, "Cryo");
+  }
+  if (floatText) {
+    floatText(miriel.uid, "🪞 РАЗРУШЕНИЕ ЗЕРКАЛА!", "text-cyan-200 font-black text-sm");
+  }
+  if (log) {
+    const c6Text = miriel.constellation >= 6 && redirectedEnemyCount > 0
+      ? ` + C6 (${redirectedEnemyCount} перенапр. врагов: +${redirectedEnemyCount * 100}% ATK)`
+      : '';
+    log(`Искажённое зеркало ${miriel.name} разрушается, нанося всем врагам ${Math.round(totalMult * 100)}% ATK Cryo-урона${c6Text}!`);
+  }
+
+  refreshMirrorTouchEchoResonance(miriel, floatText, log);
+  applyFrostGlassEffect(
+    miriel,
+    state.enemyParty.filter(e => e.stats.hp > 0),
+    state,
+    log,
+    floatText,
+    "Разрушение зеркала",
+  );
+
+  state.enemyParty.forEach(enemy => {
+    if (enemy.stats.hp <= 0) return;
+    if (playEffect) playEffect(enemy.uid, "miriel_shard_hit");
+    dealDamage(miriel, enemy, totalMult, "Cryo", log || (() => {}), floatText, playEffect, 1, { ...state, isSubDmg: true });
+
+    if (miriel.constellation >= 4) {
+      enemy.buffs.mirielDistortionTurns = 2;
+      enemy.buffs.mirielDistortionFresh = true;
+      if (floatText) floatText(enemy.uid, "❄️ ИСКАЖЕНИЕ (+10% Cryo)", "text-sky-200 font-bold text-xs");
+    }
+
+    if (miriel.constellation >= 6) {
+      enemy.buffs.mirielLastEchoTurns = 1;
+      if (floatText) floatText(enemy.uid, "🪞 ПОСЛЕДНЕЕ ЭХО (C6)", "text-cyan-100 font-bold text-xs");
+    }
+  });
+};
+
+export const advanceMirielTurn = (
+  unit: Combatant,
+  state?: BattleState,
+  log?: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  if ((unit.buffs.mirielRedirectedMarkerTurns || 0) > 0) {
+    unit.buffs.mirielRedirectedMarkerTurns = 0;
+  }
+  if (unit.id !== 'miriel' || unit.stats.hp <= 0 || !state) return;
+
+  if ((unit.buffs.mirielMirrorTurns || 0) > 0) {
+    if (unit.buffs.mirielMirrorFresh) {
+      unit.buffs.mirielMirrorFresh = false;
+    } else {
+      unit.buffs.mirielMirrorTurns!--;
+      if (unit.buffs.mirielMirrorTurns <= 0) {
+        unit.buffs.mirielMirrorTurns = 0;
+        if ((unit.buffs.mirielImprints || 0) < 3) {
+          unit.buffs.mirielRedirectedEnemies = {};
+          if (floatText) floatText(unit.uid, "Зеркало рассеялось", "text-cyan-200 text-xs");
+          if (log) log(`Искажённое зеркало ${unit.name} рассеялось.`);
+        }
+      }
+    }
+  }
+
+  if ((unit.buffs.mirielImprints || 0) >= 3 && (unit.buffs.mirielImprintExpireTurns || 0) > 0) {
+    if (unit.buffs.mirielImprintExpireFresh) {
+      unit.buffs.mirielImprintExpireFresh = false;
+    } else {
+      unit.buffs.mirielImprintExpireTurns!--;
+      if (unit.buffs.mirielImprintExpireTurns <= 0) {
+        triggerMirielMirrorShatter(unit, state, log, floatText, playEffect);
+      } else {
+        if (floatText) floatText(unit.uid, `🪞 Отпечатки 3/3 (${unit.buffs.mirielImprintExpireTurns} х.)`, "text-cyan-200 font-bold text-xs");
+      }
+    }
+  }
+};
+
+const applyMirielMirrorRedirectAftermath = (
+  miriel: Combatant | undefined,
+  attacker: Combatant,
+  redirectedTarget: Combatant,
+  origTargetUid: string,
+  fragileBlockedImprint: boolean,
+  usedLastEcho: boolean,
+  state: BattleState,
+  log: (msg: string) => void,
+  floatText?: (targetUid: string, text: string, color: string) => void,
+  playEffect?: (targetUid: string, effectType: string) => void,
+) => {
+  redirectedTarget.buffs.mirielRedirectedMarkerTurns = 1;
+  if (playEffect) playEffect(redirectedTarget.uid, "miriel_redirect");
+
+  if (usedLastEcho) {
+    if (floatText) {
+      floatText(
+        redirectedTarget.uid,
+        redirectedTarget.uid !== origTargetUid ? "🪞 ПОСЛЕДНЕЕ ЭХО (C6)" : "🪞 ЭХО ПРИНЯТО",
+        "text-cyan-200 font-black text-xs",
+      );
+    }
+    log(`C6 «Последнее эхо»: одиночная атака ${attacker.name} направлена в ${redirectedTarget.name}.`);
+  }
+
+  const redirectEchoOwner = miriel || (usedLastEcho ? state.playerParty.find(p => p.id === 'miriel' && p.stats.hp > 0) : undefined);
+  if (redirectEchoOwner) {
+    triggerMirrorTouchEchoRedirect(
+      redirectEchoOwner,
+      state.activeUnit?.uid === redirectEchoOwner.uid,
+      floatText,
+      log,
+    );
+    applyFrostGlassEffect(
+      redirectEchoOwner,
+      [attacker],
+      state,
+      log,
+      floatText,
+      "Перенаправление",
+    );
+  }
+
+  if (!miriel || miriel.stats.hp <= 0) return;
+
+  if (!usedLastEcho && floatText) {
+    floatText(
+      redirectedTarget.uid,
+      redirectedTarget.uid !== origTargetUid ? "🪞 ПОДМЕНА ОТРАЖЕНИЯ" : "🪞 ОТРАЖЕНИЕ",
+      "text-cyan-200 font-bold text-xs",
+    );
+  }
+
+  // Record distinct enemy UID whose attack was redirected by this Mirror (for C6 bonus)
+  miriel.buffs.mirielRedirectedEnemies = miriel.buffs.mirielRedirectedEnemies || {};
+  miriel.buffs.mirielRedirectedEnemies[attacker.uid] = true;
+
+  // Apply Cryo RES Down (-4% per stack up to 3 = -12%; C1: -6% per stack up to 3 = -18%, 2 turns)
+  const perStack = miriel.constellation >= 1 ? 6 : 4;
+  const nextStacks = Math.min(3, (attacker.buffs.mirielCryoResStacks || 0) + 1);
+  attacker.buffs.mirielCryoResStacks = nextStacks;
+  attacker.buffs.mirielCryoResPerStack = perStack;
+  attacker.buffs.mirielCryoResTurns = 2;
+  if (floatText) floatText(attacker.uid, `❄️ Крио RES -${nextStacks * perStack}%`, "text-cyan-300 font-bold text-xs");
+
+  // Grant +1 Отпечаток unless C5 «Хрупкое отражение» blocked it
+  if (fragileBlockedImprint) {
+    if (floatText) floatText(attacker.uid, "💥 Хрупкое отражение (-20% урона)", "text-sky-200 font-bold text-xs");
+    log(`C5 «Хрупкое отражение»: атака ${attacker.name} ослаблена на 20%, Отпечаток не создан.`);
+  } else if ((miriel.buffs.mirielImprints || 0) < 3) {
+    const nextImprints = Math.min(3, (miriel.buffs.mirielImprints || 0) + 1);
+    miriel.buffs.mirielImprints = nextImprints;
+    if (nextImprints === 3) {
+      miriel.buffs.mirielImprintExpireTurns = 2;
+      miriel.buffs.mirielImprintExpireFresh = state.activeUnit?.uid === miriel.uid;
+      if (floatText) floatText(miriel.uid, "🪞 ОТПЕЧАТКИ 3/3 (2 х.)", "text-cyan-200 font-black text-xs");
+      log(`${miriel.name} накапливает 3/3 Отпечатка! Доступен усиленный ультимейт (авто-разрушение через 2 хода).`);
+    } else {
+      if (floatText) floatText(miriel.uid, `🪞 Отпечаток ${nextImprints}/3`, "text-cyan-200 font-bold text-xs");
+    }
+  }
+
+  // C2 «Невозможность побега»: 60% ATK Cryo counterattack to attacker (max 1/turn per attacker)
+  if (miriel.constellation >= 2 && attacker.stats.hp > 0 && !attacker.buffs.mirielC2HitThisTurn) {
+    attacker.buffs.mirielC2HitThisTurn = true;
+    if (playEffect) playEffect(attacker.uid, "miriel_counter");
+    if (floatText) floatText(attacker.uid, "🪞 СЛЕД ИСКАЖЕНИЯ (C2)", "text-cyan-200 font-bold text-xs");
+    dealDamage(miriel, attacker, 0.60, "Cryo", log, floatText, playEffect, 1, {
+      ...state,
+      isSubDmg: true,
+      mirielCounterDamage: true,
+    });
+  }
+};
+
 export const dealDamage = (source: Combatant, target: Combatant, multiplier: number, element: Element, log: (msg: string) => void, floatText?: (targetUid: string, text: string, color: string) => void, playEffect?: (targetUid: string, effectType: string) => void, hits: number = 1, state?: BattleState, defIgnore: number = 0, ignoreShields: boolean = false, guaranteedCrit: boolean = false, onHit?: () => void, onDefeat?: () => void) => {
   const hitDelay = 200;
+
+  // Miriel Distorted Mirror & C6 Last Echo single-target incoming redirection
+  const originalTargetUid = target.uid;
+  const isEnemySingleTargetAttack =
+    Boolean(source.isEnemy) &&
+    !target.isEnemy &&
+    !state?.isSubDmg &&
+    !state?.alaricRedirectDamage &&
+    !state?.mirielCounterDamage &&
+    state?.activeSkill?.target !== "AllEnemies" &&
+    multiplier > 0;
+
+  const mirielMirrorOwner = isEnemySingleTargetAttack && state
+    ? state.playerParty.find(p => p.id === 'miriel' && p.stats.hp > 0 && (p.buffs.mirielMirrorTurns || 0) > 0)
+    : undefined;
+  const mirielUsedLastEcho = Boolean(isEnemySingleTargetAttack && state && (source.buffs.mirielLastEchoTurns || 0) > 0);
+  let mirielC3Applies = false;
+  let mirielC5Applies = false;
+  let mirielRedirectTriggered = false;
+
+  if ((mirielMirrorOwner || mirielUsedLastEcho) && state) {
+    const livingAllies = state.playerParty.filter(p => p.stats.hp > 0);
+    const highestHpAlly = livingAllies.reduce<Combatant | undefined>(
+      (best, cur) => (!best || cur.stats.hp > best.stats.hp ? cur : best),
+      undefined,
+    );
+    if (highestHpAlly) {
+      target = highestHpAlly;
+      mirielRedirectTriggered = true;
+      if (mirielUsedLastEcho) {
+        source.buffs.mirielLastEchoTurns = 0;
+      }
+      if (mirielMirrorOwner) {
+        mirielC3Applies = mirielMirrorOwner.constellation >= 3;
+        if ((source.buffs.mirielFragileTurns || 0) > 0) {
+          mirielC5Applies = true;
+          source.buffs.mirielFragileTurns = 0;
+        }
+      }
+    }
+  }
+
   const hofmannitaAtCall = state?.playerParty.find(p => p.id === "hofmannita" && p.stats.hp > 0);
   const hofmannitaMainStageAtCall = (hofmannitaAtCall?.buffs.hofmannitaMainStageTurns || 0) > 0;
   const hofmannitaNeonSceneAtCall = (hofmannitaAtCall?.buffs.hofmannitaNeonSceneTurns || 0) > 0;
@@ -642,9 +1365,40 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
   const cmhBassAtCall = (target.buffs.cmhBassTurns || 0) > 0;
   const cmhBassResDownAtCall = target.buffs.cmhBassResDown || 0;
   const cmhActionId = state?.cmhActionId ?? `${source.uid}-${Date.now()}-${Math.random()}`;
+  const echoOathUltBonusAtCall =
+    !source.isEnemy &&
+    multiplier > 0 &&
+    !state?.isSubDmg &&
+    !state?.lioraEchoReplay &&
+    state?.activeSkill?.type === 'Skill2' &&
+    (source.buffs.echoOathStacks || 0) >= 5 &&
+    (source.buffs.echoOathUltBonusPct || 0) > 0
+      ? (source.buffs.echoOathUltBonusPct || 0) / 100
+      : 0;
+  if (echoOathUltBonusAtCall > 0) {
+    source.buffs.echoOathUltConsumedPending = true;
+    source.buffs.echoOathUltPendingHits = (source.buffs.echoOathUltPendingHits || 0) + hits;
+  }
+  let oathEchoHitGranted = false;
+  const targetHasEchoStatusAtCall = !source.isEnemy && target.isEnemy ? hasEchoStatusOrDebuff(target) : false;
+  let signalEchoHitGranted = false;
+  const isMainEchoAttack = !source.isEnemy && target.isEnemy && !state?.isSubDmg && !state?.lioraEchoReplay && multiplier > 0;
+  const fenrisSourceTag = source.buffs.echoHuntPersonal && source.id === 'fenris' ? state?.fenrisSource : undefined;
+  const huntSourceKey = fenrisSourceTag ? `${cmhActionId}:${fenrisSourceTag}` : cmhActionId;
+  let applyFenrisBeastBonusAtCall = false;
+  if (isMainEchoAttack && fenrisSourceTag === 'beast') {
+    if (source.buffs.echoHuntBeastBonusReady) {
+      source.buffs.echoHuntBeastBonusReady = false;
+      source.buffs.echoHuntBeastBonusConsumingKey = huntSourceKey;
+      applyFenrisBeastBonusAtCall = true;
+    } else if (source.buffs.echoHuntBeastBonusConsumingKey === huntSourceKey) {
+      applyFenrisBeastBonusAtCall = true;
+    }
+  }
 
   for (let i = 0; i < hits; i++) {
     setTimeout(() => {
+      try {
       if (target.stats.hp <= 0 && i > 0) return; 
       const previousHp = target.stats.hp;
       if (source.id === "renn" && target.isEnemy && source.buffs.rennNextAddressPending && target.stats.hp > 0) {
@@ -654,6 +1408,9 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       
       let baseCritRate = source.stats.critRate ?? 5;
       let critChance = (baseCritRate + (source.buffs.critChance || 0)) / 100;
+      if (source.buffs.echoApplauseMaestroCritRate && (target.buffs.isolationMark || 0) > 0) {
+        critChance += source.buffs.echoApplauseMaestroCritRate / 100;
+      }
       
       // Snezhana C3: +15% crit rate against overcooled targets
       if (state && state.playerParty.some(p => p.id === 'snezhana' && p.constellation >= 3) && target.buffs && (target.buffs.overcool || target.buffs.critOvercool)) {
@@ -686,10 +1443,53 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       
       let actualDefIgnore = defIgnore;
       let actualDmgBoost = 1 + (source.buffs.dmgBoost || 0) / 100;
+      if (!source.isEnemy && !state?.isSubDmg && (state?.activeSkill?.type === 'Skill1' || state?.activeSkill?.type === 'Skill2')) {
+        actualDmgBoost += (source.buffs.skillDmg || 0) / 100;
+      }
+      if (element !== 'Physical' && (source.buffs.echoFlowerGardenTurns || 0) > 0 && (source.buffs.echoFlowerGardenStacks || 0) > 0) {
+        actualDmgBoost += ((source.buffs.echoFlowerGardenStacks || 0) * (source.buffs.echoFlowerGardenBonusPerStack || 0)) / 100;
+      }
       if (element === 'Pyro') actualDmgBoost += (source.buffs.pyroDmgBoost || 0) / 100;
       if (element === 'Dendro') actualDmgBoost += (source.buffs.dendroDmgBoost || 0) / 100;
+      if (element === 'Electro') actualDmgBoost += (source.buffs.electroDmgBoost || 0) / 100;
+      if (element === 'Geo' && (source.buffs.echoInkOathGeoDmgBoost || 0) > 0 && (source.buffs.echoInkOathTurns || 0) > 0) {
+        actualDmgBoost += (source.buffs.echoInkOathGeoDmgBoost || 0) / 100;
+      }
+      if (element === 'Cryo') {
+        actualDmgBoost += ((source.buffs.cryoDmgBoost || 0) + (source.buffs.echoMirrorStacks || 0) * (source.buffs.echoMirrorCryoPerStack || 0)) / 100;
+      }
+      if ((source.buffs.soloPartTurns || 0) > 0) {
+        if (state?.activeSkill?.target === "SingleEnemy") {
+          actualDmgBoost += (source.buffs.soloPartSingleDmgPct || 0) / 100;
+        }
+        if (hasEchoDebuffOrMark(target)) {
+          actualDmgBoost += (source.buffs.soloPartDebuffDmgPct || 0) / 100;
+        }
+      }
+      if ((source.buffs.echoInterceptTurns || 0) > 0) {
+        actualDmgBoost += (source.buffs.echoInterceptDmgPct || 0) / 100;
+        if (
+          source.buffs.echoInterceptPersonal &&
+          source.id === 'selva' &&
+          element === 'Electro' &&
+          state?.activeSkill?.type === 'Skill2' &&
+          !state?.isSubDmg
+        ) {
+          actualDmgBoost += 0.08;
+        }
+      }
+      const targetHasEchoStatus = targetHasEchoStatusAtCall || hasEchoStatusOrDebuff(target);
+      if ((source.buffs.echoSignalTurns || 0) > 0 && (source.buffs.echoSignalStacks || 0) > 0) {
+        actualDmgBoost += ((source.buffs.echoSignalStacks || 0) * (source.buffs.echoSignalDmgPerStack || 0)) / 100;
+      }
+      if ((source.buffs.echoSignalElectroDmgBoost || 0) > 0 && targetHasEchoStatus) {
+        actualDmgBoost += (source.buffs.echoSignalElectroDmgBoost || 0) / 100;
+      }
       if (source.buffs.echoLastShotDamageBoost && hasEchoDebuffOrMark(target)) {
         actualDmgBoost += source.buffs.echoLastShotDamageBoost / 100;
+      }
+      if (applyFenrisBeastBonusAtCall) {
+        actualDmgBoost += 0.12;
       }
       const echoPassiveCondition = source.buffs.echoPassiveDamageCondition;
       const echoPassiveApplies =
@@ -701,6 +1501,36 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       }
       if (!source.isEnemy && target.buffs.bossRushWeakTo?.includes(element)) {
         actualDmgBoost += 0.30;
+      }
+      if (!source.isEnemy && target.buffs.bossRushMechanic === 'single_target') {
+        if (state?.activeSkill?.target === "SingleEnemy") {
+          actualDmgBoost += 0.45;
+          actualDefIgnore = Math.min(1.0, actualDefIgnore + 0.25);
+        } else if (state?.activeSkill?.target === "AllEnemies") {
+          actualDmgBoost = Math.max(0.45, actualDmgBoost - 0.35);
+        }
+      }
+      if (!source.isEnemy && target.buffs.bossRushMechanic === 'freeze') {
+        if ((target.buffs.frozen ?? 0) > 0 || (target.buffs.frozenTurns ?? 0) > 0) {
+          actualDmgBoost += 0.45;
+          actualDefIgnore = Math.min(1.0, actualDefIgnore + 0.25);
+        } else if (element !== "Cryo" && element !== "Hydro") {
+          actualDmgBoost = Math.max(0.45, actualDmgBoost - 0.25);
+        }
+      }
+      if (target.buffs.bossRushMechanic === 'geo' && !source.isEnemy) {
+        if (element === "Geo") {
+          actualDmgBoost += 0.35;
+          actualDefIgnore = Math.min(1.0, actualDefIgnore + 0.30);
+        } else if ((source.buffs.shield || 0) <= 0) {
+          actualDmgBoost = Math.max(0.50, actualDmgBoost - 0.20);
+        }
+        if ((source.buffs.shield || 0) > 0) {
+          actualDmgBoost += 0.25;
+        }
+      }
+      if (source.isEnemy && source.buffs.bossRushMechanic === 'geo' && (target.buffs.shield || 0) <= 0) {
+        actualDmgBoost += 0.25;
       }
       if (sourceVipAtCall) actualDmgBoost += 0.15;
       if (source.id === "hofmannita") {
@@ -806,8 +1636,10 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         if (source.buffs.kernC2DefStacks) {
           baseStat = Math.floor(baseStat * (1 + 0.10 * source.buffs.kernC2DefStacks));
         }
+      } else if (source.id === 'alaric') {
+        baseStat = source.stats.def;
       }
-      if (source.id !== 'aveline' && source.id !== 'kern') {
+      if (source.id !== 'aveline' && source.id !== 'kern' && source.id !== 'alaric') {
         baseStat += Math.floor(
           source.stats.atk *
           ((
@@ -822,7 +1654,18 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         );
       }
       
-      let baseDmg = multiplier === 0 ? 0 : Math.max(1, Math.floor(((baseStat * multiplier * critMult) / hits)) - (effectiveDef * 0.5));
+      let effectiveMult = multiplier + echoOathUltBonusAtCall;
+      let baseDmg = 0;
+      if (effectiveMult !== 0) {
+        const rawPerHit = (baseStat * effectiveMult * critMult) / hits;
+        if (source.isEnemy) {
+          // Smooth percentage DEF mitigation prevents geared heroes / DEF tanks from reducing enemy hits to 1 HP
+          const defMitigation = 900 / (900 + Math.max(0, effectiveDef));
+          baseDmg = Math.max(1, Math.floor(rawPerHit * defMitigation));
+        } else {
+          baseDmg = Math.max(1, Math.floor(rawPerHit) - (effectiveDef * 0.5));
+        }
+      }
       
       // Apply Damage Boosts
       baseDmg *= actualDmgBoost;
@@ -834,6 +1677,24 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           const resShred = (iva.constellation >= 2) ? 0.25 : 0.20;
           baseDmg = Math.floor(baseDmg * (1 + resShred));
         }
+      }
+
+      // Miriel Cryo RES Down & C4 Distortion (+10% Cryo DMG taken)
+      if (!source.isEnemy && element === "Cryo") {
+        if ((target.buffs.mirielCryoResTurns || 0) > 0 && (target.buffs.mirielCryoResStacks || 0) > 0) {
+          const perStack = target.buffs.mirielCryoResPerStack || 4;
+          const cap = perStack >= 6 ? 18 : 12;
+          const mirielResShred = Math.min(cap, target.buffs.mirielCryoResStacks * perStack) / 100;
+          baseDmg = Math.floor(baseDmg * (1 + mirielResShred));
+        }
+        if ((target.buffs.mirielDistortionTurns || 0) > 0) {
+          baseDmg = Math.floor(baseDmg * 1.10);
+        }
+      }
+
+      // Frost Looking Glass 4pc RES shred (-12% all RES = +12% incoming DMG)
+      if (!source.isEnemy && (target.buffs.frostGlassResDownTurns || 0) > 0) {
+        baseDmg = Math.floor(baseDmg * 1.12);
       }
 
       // Snezhana source debuff: reduces damage dealt by overcooled/crit-overcooled enemies
@@ -893,12 +1754,23 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           else if (combo === "Dendro+Hydro") { rxnMult = 1.4; reactionMsg = "🌱Бутонизация"; target.aura = null; }
           else if (combo === "Dendro+Electro") { rxnMult = 1.5; reactionMsg = "✨Стимуляция(x1.5)"; target.aura = "Dendro"; }
           else if (combo === "Cryo+Pyro") { rxnMult = 1.5; reactionMsg = "❄️Таяние(x1.5)"; target.aura = null; }
-          else if (combo === "Cryo+Hydro") { rxnMult = 1.1; reactionMsg = "❄️Заморозка"; target.aura = "Cryo"; target.buffs.spd = (target.buffs.spd || 0) - 10; }
+          else if (combo === "Cryo+Hydro") {
+            rxnMult = 1.1;
+            reactionMsg = "❄️Заморозка";
+            target.aura = "Cryo";
+            target.buffs.spd = (target.buffs.spd || 0) - 10;
+            if (target.buffs.bossRushMechanic === 'freeze') {
+              target.buffs.frozen = 2;
+              target.atb = Math.max(0, target.atb - 25);
+              if (floatText) floatText(target.uid, "❄️ ЗАМОРОЗКА!", "text-cyan-300 font-black");
+            }
+          }
           else if (combo === "Cryo+Electro") { rxnMult = 1.3; reactionMsg = "⚡Сверхпроводник (-DEF)"; target.aura = null; target.stats.def = Math.max(5, target.stats.def - 15); }
           else if (combo === "Cryo+Dendro") { rxnMult = 1.1; reactionMsg = "❄️Ледяные Шипы"; target.aura = "Cryo"; }
           else if (combo === "Geo+Hydro" || combo === "Geo+Pyro" || combo === "Geo+Electro" || combo === "Geo+Dendro" || combo === "Cryo+Geo") {
             reactionMsg = "🛡️Кристаллизация";
             source.buffs.shield = (source.buffs.shield || 0) + 100;
+            source.buffs.echoCrystallizeShieldGained = (source.buffs.echoCrystallizeShieldGained || 0) + 100;
             target.aura = null;
           } else {
             target.aura = element; 
@@ -1003,6 +1875,21 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
 
       let dmg = Math.floor(baseDmg * rxnMult * (0.9 + Math.random() * 0.2));
 
+      if (i === 0 && mirielRedirectTriggered && state) {
+        applyMirielMirrorRedirectAftermath(
+          mirielMirrorOwner,
+          source,
+          target,
+          originalTargetUid,
+          mirielC5Applies,
+          mirielUsedLastEcho,
+          state,
+          log,
+          floatText,
+          playEffect,
+        );
+      }
+
       // Phase Shift Evade (Distortion Mode Buff)
       if (target.isEnemy === false && target.buffs.phaseShiftEvade && Math.random() < 0.25) {
         if (floatText) floatText(target.uid, "💨 УКЛОНЕНИЕ", "text-cyan-300 font-bold text-xs");
@@ -1037,11 +1924,76 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         if (liora && liora.constellation >= 2) dmg = Math.max(1, Math.floor(dmg * 0.85));
       }
 
-      if (!ignoreShields && target.buffs.shield && target.buffs.shield > 0) {
+      if (target.isEnemy === false && multiplier > 0 && dmg > 0 && (target.buffs.echoInkOathDmgRedTurns || 0) > 0) {
+        dmg = Math.max(1, Math.floor(dmg * 0.92));
+      }
+
+      // Miriel C3 (-15% incoming dmg on Mirror redirect) & C5 (-20% incoming dmg on Fragile Reflection)
+      if (target.isEnemy === false && dmg > 0 && mirielC3Applies) {
+        dmg = Math.max(1, Math.floor(dmg * 0.85));
+      }
+      if (target.isEnemy === false && dmg > 0 && mirielC5Applies) {
+        dmg = Math.max(1, Math.floor(dmg * 0.80));
+      }
+
+      // Alaric C4: +10% All-Element RES while Sacred Vow is active (+10% more if HP < 50%)
+      if (target.isEnemy === false && multiplier > 0 && dmg > 0 && (target.buffs.alaricVowTurns || 0) > 0 && state) {
+        const vowAlaric = state.playerParty.find(p => p.id === 'alaric' && p.stats.hp > 0 && (p.buffs.alaricVowTurns || 0) > 0);
+        if (vowAlaric && vowAlaric.constellation >= 4) {
+          const alaricRes = (target.stats.hp / target.stats.maxHp) < 0.50 ? 0.20 : 0.10;
+          dmg = Math.max(1, Math.floor(dmg * (1 - alaricRes)));
+        }
+      }
+
+      // Alaric Direct Damage Bonus (+30%) while Sacred Vow is active (never applies to redirected damage)
+      if (target.id === 'alaric' && multiplier > 0 && dmg > 0 && !state?.alaricRedirectDamage && (target.buffs.alaricVowTurns || 0) > 0) {
+        dmg = Math.max(1, Math.floor(dmg * 1.30));
+      }
+
+      // Alaric Sacred Vow: Redirect 35% of direct damage taken by allies onto Alaric
+      if (target.isEnemy === false && target.id !== 'alaric' && multiplier > 0 && dmg > 0 && !state?.alaricRedirectDamage && (target.buffs.alaricVowTurns || 0) > 0 && state) {
+        const vowAlaric = state.playerParty.find(p => p.id === 'alaric' && p.stats.hp > 0 && (p.buffs.alaricVowTurns || 0) > 0);
+        if (vowAlaric) {
+          const redirectedDmg = Math.floor(dmg * 0.35);
+          if (redirectedDmg > 0) {
+            dmg = Math.max(0, dmg - redirectedDmg);
+            applyAlaricRedirectedDamage(vowAlaric, redirectedDmg, state, log, floatText, playEffect);
+          }
+        }
+      }
+
+      let alaricAbsorbedByShield = 0;
+      let alaricSavedThisHit = false;
+      const incomingHitBeforeShield = dmg;
+      if (target.id === 'alaric' && multiplier > 0 && dmg > 0) {
+        const alaricSplit = splitAlaricShieldDamage(target, dmg, ignoreShields, floatText, playEffect);
+        dmg = alaricSplit.hpDmg;
+        alaricAbsorbedByShield = alaricSplit.absorbedByShield;
+        if (alaricSplit.shieldBroken) {
+          reactionMsg += " (Щит сломан!)";
+        }
+        if (dmg <= 0 && alaricAbsorbedByShield > 0) {
+          if (!oathEchoHitGranted && !state?.alaricRedirectDamage) {
+            oathEchoHitGranted = true;
+            triggerOathEchoHit(target, floatText, log);
+          }
+          if (!state?.alaricRedirectDamage) {
+            triggerPenitentVowSet(target, state, log, floatText, playEffect);
+          }
+          return;
+        }
+      } else if (!ignoreShields && target.buffs.shield && target.buffs.shield > 0) {
         if (target.buffs.shield >= dmg) {
           target.buffs.shield -= dmg;
           if (floatText) floatText(target.uid, `БЛОК`, 'text-gray-400 font-bold text-sm');
           if (playEffect) playEffect(target.uid, "shield");
+          if (!oathEchoHitGranted && !state?.alaricRedirectDamage && multiplier > 0 && incomingHitBeforeShield > 0) {
+            oathEchoHitGranted = true;
+            triggerOathEchoHit(target, floatText, log);
+          }
+          if (!state?.alaricRedirectDamage && multiplier > 0 && incomingHitBeforeShield > 0) {
+            triggerPenitentVowSet(target, state, log, floatText, playEffect);
+          }
           return;
         } else {
           dmg -= target.buffs.shield;
@@ -1051,9 +2003,16 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         }
       }
 
+      if (target.id === 'alaric' && dmg > 0 && target.stats.hp - dmg <= 0) {
+        alaricSavedThisHit = tryAlaricFatalSave(target, dmg, alaricAbsorbedByShield, Boolean(state?.alaricRedirectDamage), state, log, floatText, playEffect);
+        if (alaricSavedThisHit) {
+          dmg = 0;
+        }
+      }
+
       let lioraC4Payload: LioraEchoPayload | undefined;
       let lioraC4Triggered = false;
-      if (target.isEnemy === false && target.stats.hp > 0 && target.stats.hp - dmg <= 0 &&
+      if (!alaricSavedThisHit && target.isEnemy === false && target.stats.hp > 0 && target.stats.hp - dmg <= 0 &&
         (target.buffs.lioraShelterTurns || 0) > 0 && !target.buffs.lioraC4Used) {
         const liora = state?.playerParty.find(p => p.uid === target.buffs.lioraShelterOwnerUid && p.id === 'liora');
         const lastEcho = target.buffs.lioraLastEcho as LioraEchoPayload | undefined;
@@ -1069,7 +2028,7 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       }
 
       // Volta C6 Emergency Matrix Save
-      if (target.isEnemy === false && target.buffs.conductionCircuit && target.stats.hp - dmg <= 0 && !target.buffs.voltaC6Used) {
+      if (!alaricSavedThisHit && target.isEnemy === false && target.buffs.conductionCircuit && target.stats.hp - dmg <= 0 && !target.buffs.voltaC6Used) {
         const volta = state?.playerParty.find(p => p.id === 'volta' && p.stats.hp > 0);
         if (volta && (volta.constellation || 0) >= 6) {
           target.buffs.voltaC6Used = 1;
@@ -1087,7 +2046,7 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
       }
 
       // DISTORTION MODE IMMORTALITY / REVIVE (Hero cannot die, revives at 50% HP)
-      if (target.isEnemy === false && (target.buffs.distortionImmortal || (state as any)?.isDistortionMode) && target.stats.hp - dmg <= 0) {
+      if (!alaricSavedThisHit && target.isEnemy === false && (target.buffs.distortionImmortal || (state as any)?.isDistortionMode) && target.stats.hp - dmg <= 0) {
         const reviveHp = Math.max(1, Math.floor(target.stats.maxHp * 0.50));
         target.stats.hp = reviveHp;
         dmg = 0;
@@ -1102,7 +2061,7 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           target.buffs.spd = (target.buffs.spd || 0) + 30;
           if (floatText) floatText(target.uid, "✨ ПРИЛИВ (+50% ATK, +30 SPD)", "text-fuchsia-300 font-bold text-xs");
         }
-      } else {
+      } else if (!alaricSavedThisHit) {
         if (
           target.id === "hofmannita" &&
           target.stats.hp - dmg <= 0 &&
@@ -1127,9 +2086,118 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
         finishLioraShelter(target, floatText, log);
         if (state && lioraC4Payload) applyLioraEcho(lioraC4Payload, state, log, floatText, playEffect);
       }
-      if (target.stats.hp > 0) onHit?.();
+      if (target.stats.hp > 0) {
+        onHit?.();
+        if (!oathEchoHitGranted && !state?.alaricRedirectDamage && multiplier > 0 && (dmg > 0 || alaricAbsorbedByShield > 0 || incomingHitBeforeShield > 0)) {
+          oathEchoHitGranted = true;
+          triggerOathEchoHit(target, floatText, log);
+        }
+        if (!target.isEnemy && !state?.alaricRedirectDamage && multiplier > 0 && (dmg > 0 || alaricAbsorbedByShield > 0 || incomingHitBeforeShield > 0)) {
+          triggerPenitentVowSet(target, state, log, floatText, playEffect);
+        }
+      }
+      if (
+        !signalEchoHitGranted &&
+        !source.isEnemy &&
+        target.isEnemy &&
+        !state?.isSubDmg &&
+        !state?.lioraEchoReplay &&
+        multiplier > 0 &&
+        dmg > 0
+      ) {
+        signalEchoHitGranted = true;
+        triggerSignalEchoHit(source, targetHasEchoStatus, cmhActionId, floatText, log);
+      }
+      if (
+        isMainEchoAttack &&
+        dmg > 0 &&
+        (source.buffs.echoHuntAtkPctPerStack || 0) > 0 &&
+        source.buffs.echoHuntLastActionKey !== huntSourceKey
+      ) {
+        if ((source.buffs.echoHuntStacks || 0) >= 3 && (source.buffs.echoHuntExtraDmgPct || 0) > 0) {
+          if (target.stats.hp > 0) {
+            source.buffs.echoHuntLastActionKey = huntSourceKey;
+            const extraMult = (source.buffs.echoHuntExtraDmgPct || 0) / 100;
+            let discharged = false;
+            const finishDischarge = () => {
+              if (discharged) return;
+              discharged = true;
+              consumeHuntInstinctDischarge(source, floatText, log);
+            };
+            if (floatText) {
+              floatText(source.uid, `🐾 Инстинкт (${source.buffs.echoHuntExtraDmgPct}% ATK)!`, 'text-amber-300 font-black text-xs');
+            }
+            dealDamage(
+              source,
+              target,
+              extraMult,
+              element,
+              log,
+              floatText,
+              playEffect,
+              1,
+              state
+                ? { ...state, isSubDmg: true }
+                : { playerParty: [source], enemyParty: [target], turnQueue: [], activeUnit: source, logs: [], damageDealt: {}, isSubDmg: true },
+              0,
+              false,
+              false,
+              finishDischarge,
+              finishDischarge
+            );
+          }
+        } else {
+          grantHuntInstinctStack(
+            source,
+            huntSourceKey,
+            floatText,
+            log,
+            fenrisSourceTag === 'hunter' ? 'Охотник' : fenrisSourceTag === 'beast' ? 'Зверь' : undefined
+          );
+        }
+      }
+      if (
+        isMainEchoAttack &&
+        fenrisSourceTag === 'hunter' &&
+        dmg > 0 &&
+        !source.buffs.echoHuntBeastBonusUsedThisTurn
+      ) {
+        source.buffs.echoHuntBeastBonusUsedThisTurn = true;
+        source.buffs.echoHuntBeastBonusReady = true;
+        if (floatText) floatText(source.uid, '🐺 След: Зверь +12%', 'text-lime-300 font-bold text-xs');
+      }
+      if (i === hits - 1 && applyFenrisBeastBonusAtCall && source.buffs.echoHuntBeastBonusConsumingKey === huntSourceKey) {
+        source.buffs.echoHuntBeastBonusConsumingKey = undefined;
+      }
+      if (
+        i === 0 &&
+        !source.isEnemy &&
+        source.buffs.frostGlass4pc &&
+        element === 'Cryo' &&
+        target.isEnemy &&
+        !state?.isSubDmg &&
+        !state?.lioraEchoReplay &&
+        (state?.activeSkill?.type === 'Skill1' || state?.activeSkill?.type === 'Skill2')
+      ) {
+        applyFrostGlassEffect(
+          source,
+          target.stats.hp > 0 ? [target] : [],
+          state,
+          log,
+          floatText,
+          state.activeSkill.type === 'Skill2' ? 'Ультимейт' : 'Навык',
+        );
+      }
 
       const actualHpDamage = Math.max(0, previousHp - target.stats.hp);
+      if (target.id === 'alaric' && !alaricSavedThisHit) {
+        if (target.stats.hp > 0 && actualHpDamage > 0) {
+          addAlaricFaithFromDamage(target, actualHpDamage, state, floatText, log);
+        } else if (target.stats.hp <= 0 && state) {
+          delete target.buffs.alaricCovenantField;
+          syncAlaricCovenantFieldStats(state);
+        }
+      }
       if (previousHp > 0 && target.stats.hp <= 0) onDefeat?.();
       const echoCapture = state?.lioraEchoCapture;
       if (actualHpDamage > 0 && target.isEnemy && echoCapture &&
@@ -1501,6 +2569,14 @@ export const dealDamage = (source: Combatant, target: Combatant, multiplier: num
           }
         }
       }
+      } finally {
+        if (echoOathUltBonusAtCall > 0) {
+          source.buffs.echoOathUltPendingHits = Math.max(0, (source.buffs.echoOathUltPendingHits || 0) - 1);
+          if (source.buffs.echoOathUltPendingHits === 0) {
+            consumeOathEchoUltStacks(source, log, floatText);
+          }
+        }
+      }
     }, i * hitDelay);
   }
 };
@@ -1685,6 +2761,20 @@ export const ARTIFACT_SETS: Record<string, ArtifactSet> = {
     bonusEffect: (c) => {
       c.buffs.atk = (c.buffs.atk || 0) + Math.floor(c.stats.atk * 0.18);
     }
+  },
+  "penitent_vow": {
+    id: "penitent_vow",
+    name: "Вериги Искупления",
+    twoPieceBonus: "+25% Защита",
+    fourPieceBonus: "При получении урона носителем (включая перенаправленный урон, не чаще 1 раза за ход носителя) исцеляет всех союзников на 30% от ЗАЩ носителя, а самого носителя — вдвое меньше (15% от ЗАЩ), а также повышает АТК и ЗАЩ всего отряда на 15% на 2 хода.",
+    bonusEffect: (c) => {}
+  },
+  "frost_looking_glass": {
+    id: "frost_looking_glass",
+    name: "Ледяное Зазеркалье",
+    twoPieceBonus: "+15% Крио урон и +12 Скорости",
+    fourPieceBonus: "Увеличивает урон навыков и ультимейта на 20%. При перенаправлении одиночной атаки врага, разрушении зеркала или попадании Крио-навыком/ультимейтом снижает сопротивление задетых или атакующих врагов на 12% на 2 хода и продвигает ATB всего отряда на +10% (ATB — не чаще 1 раза за ход носителя).",
+    bonusEffect: (c) => {}
   }
 };
 
@@ -1733,6 +2823,8 @@ export const CHARACTER_PREFERENCES: Record<string, { main: string[], sub: string
   maestro: { main: ["atk", "critDamage", "critRate", "spd"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["isolation_protocol", "ashes_of_forge"] },
   kamikaze: { main: ["atk", "spd", "critRate"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["ashes_of_forge"] },
   vairen: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["dark_grove", "thorn_whisper", "ocean_song"] },
+  alaric: { main: ["def", "critRate", "critDamage", "spd", "hp"], sub: ["def", "critRate", "critDamage", "spd", "hp"], sets: ["penitent_vow", "guardian_oath", "noblesse", "voltage_circuit"] },
+  miriel: { main: ["atk", "spd", "critRate", "critDamage"], sub: ["atk", "spd", "critRate", "critDamage"], sets: ["frost_looking_glass", "absolute_zero", "shattered_winter", "frozen_time"] },
 };
 
 export const scoreArtifact = (art: Artifact, charId: string): number => {
@@ -1780,7 +2872,9 @@ export const scoreArtifact = (art: Artifact, charId: string): number => {
       if (s.type === 'critRate') statWeight = s.value * 120;
       else if (s.type === 'critDamage') statWeight = s.value * 60;
       else if (s.type === 'spd') statWeight = s.value * 90;
-      else if (s.type === 'hp' || s.type === 'atk' || s.type === 'def') statWeight = s.value * 6;
+      else if (s.type === 'hp') statWeight = s.value * 3;
+      else if (s.type === 'def') statWeight = s.value * 9;
+      else if (s.type === 'atk') statWeight = s.value * 6;
       
       const priorityMult = Math.max(0.6, 2.0 - subIdx * 0.4);
       score += Math.round(statWeight * priorityMult);
@@ -1796,6 +2890,27 @@ export const scoreArtifact = (art: Artifact, charId: string): number => {
 };
 
 export const ARTIFACT_DUNGEONS: Dungeon[] = [
+  {
+    id: "domain_frozen_vows",
+    name: "Алтарь Замёрзших Клятв",
+    description: "Ледяное святилище безмолвных обетов, где камень хранит память о каждом принятом ударе. Здесь добываются комплекты Аларика и Мириэль: «Вериги Искупления» и «Ледяное Зазеркалье».",
+    level: 90,
+    entryCost: 20,
+    rewardSets: ["penitent_vow", "frost_looking_glass"],
+    enemyTeam: ["aegis", "glacier", "void_prism"],
+    effectDescription: "В начале испытания союзники получают +20% Защиты и +15 Скорости, а Гео и Крио урон увеличен на 25%.",
+    effect: (state) => {
+      state.playerParty.forEach(p => {
+        p.buffs.defBoost = (p.buffs.defBoost || 0) + 20;
+        p.stats.def = Math.floor(p.stats.def * 1.20);
+        p.buffs.spd = (p.buffs.spd || 0) + 15;
+        p.stats.spd = Math.min(180, p.stats.spd + 15);
+        if (p.element === 'Geo' || p.element === 'Cryo') {
+          p.buffs.dmgBoost = (p.buffs.dmgBoost || 0) + 25;
+        }
+      });
+    }
+  },
   {
     id: "domain_rain_echo",
     name: "Святилище Тихого Дождя",
@@ -2107,6 +3222,12 @@ export const applySetBonuses = (combatant: Combatant, artifacts: Artifact[]) => 
            combatant.buffs.dmgBoost = (combatant.buffs.dmgBoost || 0) + 15;
         } else if (setName === 'ashes_of_forge') {
            combatant.buffs.hpBoost = (combatant.buffs.hpBoost || 0) + 20;
+           combatant.stats.hp = Math.floor(combatant.stats.hp * 1.20);
+           combatant.stats.maxHp = combatant.stats.hp;
+        } else if (setName === 'voltage_circuit') {
+           combatant.buffs.hpBoost = (combatant.buffs.hpBoost || 0) + 20;
+           combatant.stats.hp = Math.floor(combatant.stats.hp * 1.20);
+           combatant.stats.maxHp = combatant.stats.hp;
         } else if (setName === 'isolation_protocol' || setName === 'echo_of_solitude' || setName === 'bounty_hunter') {
            combatant.buffs.dmgBoost = (combatant.buffs.dmgBoost || 0) + 15;
         } else if (setName === 'shards_of_dawn') {
@@ -2129,11 +3250,17 @@ export const applySetBonuses = (combatant: Combatant, artifacts: Artifact[]) => 
            combatant.stats.hp = Math.floor(combatant.stats.hp * 1.20);
            combatant.stats.maxHp = combatant.stats.hp;
         } else if (setName === 'guardian_oath') {
-           combatant.buffs.spd = (combatant.buffs.spd || 0) + 15;
+           combatant.stats.spd = Math.min(180, combatant.stats.spd + 15);
         } else if (setName === 'thorn_whisper') {
-           combatant.buffs.spd = (combatant.buffs.spd || 0) + 15;
+           combatant.stats.spd = Math.min(180, combatant.stats.spd + 15);
            combatant.buffs.hpBoost = (combatant.buffs.hpBoost || 0) + 15;
            combatant.buffs.healBoost = (combatant.buffs.healBoost || 0) + 20;
+        } else if (setName === 'penitent_vow') {
+           combatant.buffs.defBoost = (combatant.buffs.defBoost || 0) + 25;
+           combatant.stats.def = Math.floor(combatant.stats.def * 1.25);
+        } else if (setName === 'frost_looking_glass') {
+           combatant.buffs.cryoDmgBoost = (combatant.buffs.cryoDmgBoost || 0) + 15;
+           combatant.stats.spd = Math.min(180, combatant.stats.spd + 12);
         }
       }
       if (count >= 4) {
@@ -2182,6 +3309,11 @@ export const applySetBonuses = (combatant: Combatant, artifacts: Artifact[]) => 
         } else if (setName === 'dark_grove') {
            combatant.buffs.critDamage = (combatant.buffs.critDamage || 0) + 40;
            combatant.buffs.dmgBoost = (combatant.buffs.dmgBoost || 0) + 35;
+        } else if (setName === 'penitent_vow') {
+           combatant.buffs.penitentVow4pc = 1;
+        } else if (setName === 'frost_looking_glass') {
+           combatant.buffs.frostGlass4pc = 1;
+           combatant.buffs.skillDmg = (combatant.buffs.skillDmg || 0) + 20;
         }
       }
     }
@@ -2223,7 +3355,7 @@ export const scaleStats = (baseHp: number, baseAtk: number, baseDef: number, bas
   const finalSpd = Math.round(Math.min(180, spd)); // Hard cap speed to prevent infinite turns
   const finalCritRate = Math.round(critRate * 10) / 10;
   const finalCritDamage = Math.round(critDamage * 10) / 10;
-  return { hp: finalHp, maxHp: finalHp, atk: finalAtk, def: finalDef, spd: finalSpd, critRate: finalCritRate, critDamage: finalCritDamage };
+  return { hp: finalHp, maxHp: finalHp, atk: finalAtk, def: finalDef, spd: finalSpd, critRate: finalCritRate, critDamage: finalCritDamage, baseAtk: finalAtk, baseDef: finalDef };
 };
 
 export const charRarity: Record<string, Rarity> = {
@@ -2270,11 +3402,15 @@ export const charRarity: Record<string, Rarity> = {
   volta: "S",
   snezhana: "A",
   farina: "B",
-  vairen: "S"
+  vairen: "S",
+  alaric: "S",
+  miriel: "S"
 };
 
 export const getCharEmoji = (id: string): string => {
   switch (id) {
+    case 'miriel': return '🪞';
+    case 'alaric': return '⚖️';
     case 'vairen': return '🥀';
     case 'hofmannita': return '🎤';
     case 'cmh': return '🔥';
@@ -4279,7 +5415,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
       { id: "m_e", name: "Запись Контракта", type: "Skill1", cost: 4, target: "AllAllies", description: 'Щит на всех союзников.',
         statsText: "Щит: 15% HP", execute: (s, t, state, log, ft, pl) => { t.forEach(ally => { const shieldMult = c >= 4 ? 1.3 : 1.0; ally.buffs.shield = (ally.buffs.shield || 0) + 400 * (1 + l * 0.05) * shieldMult; if(ft) ft(ally.uid, '+Щит', 'text-yellow-500'); if(pl) { pl(ally.uid, "moyan_contract"); pl(ally.uid, 'shield'); } }); } },
       { id: "m_q", name: "Оживление рукописи", type: "Skill2", cost: 6, target: "AllAllies", description: 'Лечит отряд и наносит AoE Гео урон врагам.',
-        statsText: "Урон: 250% АТК\nЛечение: 500 (базово)\nПродвижение хода: 40%", execute: (s, t, state, log, ft, pl) => { if (pl) pl(s.uid, "moyan_ink_revelation"); t.forEach(ally => { if(ally.stats.hp > 0) { const heal = Math.round(500 * (1 + l * 0.05)); ally.stats.hp = Math.min(ally.stats.maxHp, ally.stats.hp + heal); if(ft) ft(ally.uid, `+${Math.floor(heal)}`, 'text-green-500'); } }); if (c >= 6) { s.atb += 40; if(ft) ft(s.uid, 'C6: RECOVER', 'text-yellow-400'); } state.enemyParty.forEach(enemy => { if(enemy.stats.hp > 0) dealDamage(s, enemy, 2.5, "Geo", log, ft, pl, 3, state); }); if(pl) state.playerParty.forEach(ally => pl(ally.uid, 'heal')); } }
+        statsText: "Урон: 250% АТК\nЛечение: 500 (базово)\nПродвижение хода: 40%", execute: (s, t, state, log, ft, pl) => { if (pl) pl(s.uid, "moyan_ink_revelation"); const healMult = s.buffs.echoInkOathMoYanPersonal ? 1.15 : 1; t.forEach(ally => { if(ally.stats.hp > 0) { const heal = Math.round(500 * (1 + l * 0.05) * healMult); ally.stats.hp = Math.min(ally.stats.maxHp, ally.stats.hp + heal); if(ft) ft(ally.uid, `+${Math.floor(heal)}`, 'text-green-500'); } }); if (s.buffs.echoInkOathAtkPct) { triggerInkOathEcho(s, state.playerParty, log, ft, s.uid); } if (s.buffs.echoInkOathMoYanPersonal) { triggerInkOathMoYanPersonal(s, state.playerParty, log, ft, s.uid); } if (c >= 6) { s.atb += 40; if(ft) ft(s.uid, 'C6: RECOVER', 'text-yellow-400'); } state.enemyParty.forEach(enemy => { if(enemy.stats.hp > 0) dealDamage(s, enemy, 2.5, "Geo", log, ft, pl, 3, state); }); if(pl) state.playerParty.forEach(ally => pl(ally.uid, 'heal')); } }
     ]
   }),
   aelita: (uid, l, c, arts = []) => ({
@@ -5051,7 +6187,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
       { id: "ae_atk", name: "Удар щитом", type: "Attack", cost: 0, target: "SingleEnemy", description: 'Гео урон, зависит от защиты.',
         statsText: "Урон: 50% АТК (множитель растёт от ЗАЩ)", execute: (s, t, state, log, ft, pl) => { 
           if (pl) pl(t[0].uid, "aegis_shield_slam");
-          const mult = 0.5 + (s.stats.def / 200); 
+          const mult = s.isEnemy ? Math.min(2.2, 0.5 + (s.stats.def / 400)) : 0.5 + (s.stats.def / 200);
           dealDamage(s, t[0], mult, "Geo", log, ft, pl, 1, state); 
         } },
       { id: "ae_e", name: "Непоколебимость", type: "Skill1", cost: 3, target: "AllAllies", description: 'Дает щит, зависящий от защиты.',
@@ -5189,7 +6325,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
           const target = t[0];
           // Part 1: Hunter
           if (pl) pl(target.uid, "fenris_arrow");
-          dealDamage(s, target, 0.7, "Dendro", log, ft, pl, 1, state);
+          dealDamage(s, target, 0.7, "Dendro", log, ft, pl, 1, state ? { ...state, fenrisSource: 'hunter' } : state);
           
           // Part 2: Beast
           setTimeout(() => {
@@ -5205,7 +6341,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
                target.buffs.resDown = (target.buffs.resDown || 0) + 0.15;
             }
 
-            dealDamage(s, target, beastMult, "Physical", log, ft, pl, 1, state);
+            dealDamage(s, target, beastMult, "Physical", log, ft, pl, 1, state ? { ...state, fenrisSource: 'beast' } : state);
             if (c >= 2) s.atb = Math.min(100, s.atb + 10);
             
             // Random chance for Bleed
@@ -5231,7 +6367,7 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
           if (mode === 'Aggressive') {
             // Aggressive Action: Beast pounces
             if (pl) pl(target.uid, "fenris_pounce");
-            dealDamage(s, target, 1.8, "Physical", log, ft, pl, 2, state);
+            dealDamage(s, target, 1.8, "Physical", log, ft, pl, 2, state ? { ...state, fenrisSource: 'beast' } : state);
             target.buffs.bleed = (target.buffs.bleed || 0) + 2;
             if (ft) ft(target.uid, "РАЗОДРАЛ!", "text-red-500 font-black");
             s.buffs.beastMode = 'Protective'; // Toggle
@@ -5243,6 +6379,15 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
             s.buffs.shield = (s.buffs.shield || 0) + shieldVal;
             if (ft) ft(s.uid, "ЗВЕРЬ ПРИКРЫВАЕТ!", "text-blue-300 font-bold");
             if (pl) pl(s.uid, "fenris_beast_guard");
+            if (s.buffs.echoHuntPersonal && s.buffs.echoHuntAtkPctPerStack) {
+              grantHuntInstinctStack(
+                s,
+                state?.cmhActionId ? `${state.cmhActionId}:beast_guard` : undefined,
+                ft,
+                log,
+                'Зверь: Защита'
+              );
+            }
             s.buffs.beastMode = 'Aggressive'; // Toggle
             if (ft) setTimeout(() => ft(s.uid, "РЕЖИМ: АТАКА", "text-red-400"), 400);
           }
@@ -5264,11 +6409,11 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
           t.forEach(enemy => { 
             if (enemy.stats.hp > 0) {
               if (pl) pl(enemy.uid, "fenris_arrow");
-              dealDamage(s, enemy, 1.2, "Dendro", log, ft, pl, 3, state);
+              dealDamage(s, enemy, 1.2, "Dendro", log, ft, pl, 3, state ? { ...state, fenrisSource: 'hunter' } : state);
               setTimeout(() => {
                 if (enemy.stats.hp > 0) {
                   if (pl) pl(enemy.uid, "fenris_claw");
-                  dealDamage(s, enemy, 1.5, "Physical", log, ft, pl, 2, state);
+                  dealDamage(s, enemy, 1.5, "Physical", log, ft, pl, 2, state ? { ...state, fenrisSource: 'beast' } : state);
                   enemy.buffs.bleed = (enemy.buffs.bleed || 0) + 2;
                 }
               }, 600);
@@ -5631,6 +6776,160 @@ export const characterBlueprints: Record<string, (uid: string, level: number, c:
         }
       }
     ]
+  }),
+
+  alaric: (uid, l, c, arts = []) => ({
+    id: "alaric", uid, isEnemy: false, name: "Аларик", element: "Geo", color: "bg-amber-700", level: l, constellation: c,
+    image: getCharSplash('alaric') || undefined,
+    stats: scaleStats(1540, 145, 130, 44, l, c, arts), atb: 0, cooldowns: {}, buffs: { alaricLastVowCharges: 2, alaricFaithStacks: [], alaricFaithProgress: 0 },
+    skills: [
+      {
+        id: "alaric_atk", name: "Вердикт безмолвия", type: "Attack", cost: 0, target: "SingleEnemy",
+        description: "Аларик наносит одному противнику Geo-урон, равный 100% своей DEF.",
+        statsText: "Урон: 100% ЗАЩ Geo\nУдаров: 1\nCOST: 0",
+        execute: (s, t, state, log, ft, pl) => {
+          if (pl) pl(t[0].uid, "alaric_verdict");
+          if (pl) pl(t[0].uid, "Geo");
+          dealDamage(s, t[0], 1.0, "Geo", log, ft, pl, 1, state);
+        }
+      },
+      {
+        id: "alaric_e", name: "Обет перед алтарём", type: "Skill1", cost: 3, target: "AllEnemies",
+        description: "Наносит всем врагам 120% DEF Geo-урона, даёт Аларику +1 стак «Долга веры» (стаки бессрочны до конца боя, порог накопления: 8% макс. HP) и накладывает «Священный обет» на весь отряд (3 хода; C1: 4 хода). Перенаправляет 35% прямого урона союзников на Аларика; прямой урон по Аларику +30%. «Последний обет» спасает от гибели с 50% макс. HP (2 раза за бой).",
+        statsText: "Урон: 120% ЗАЩ Geo всем | +1 стак «Долга веры» (порог 8% макс. HP, не сгорают)\nПеренаправление: 35% | Прямой по Аларику: +30%\nДлительность: 3 (C1: 4) хода | Спасения: 2/бой\nCOST: 3",
+        execute: (s, t, state, log, ft, pl) => {
+          if (pl) pl(s.uid, "alaric_vow");
+          if (pl) pl(s.uid, "Geo");
+          t.forEach(enemy => {
+            if (enemy.stats.hp > 0) {
+              dealDamage(s, enemy, 1.2, "Geo", log, ft, pl, 1, state);
+            }
+          });
+          const vowDuration = c >= 1 ? 4 : 3;
+          if (state) {
+            state.playerParty.forEach(ally => {
+              if (ally.stats.hp > 0) {
+                ally.buffs.alaricVowTurns = vowDuration;
+                ally.buffs.alaricVowOwnerUid = s.uid;
+                ally.buffs.alaricVowFresh = true;
+              }
+            });
+          } else {
+            s.buffs.alaricVowTurns = vowDuration;
+            s.buffs.alaricVowOwnerUid = s.uid;
+            s.buffs.alaricVowFresh = true;
+          }
+          if (s.buffs.alaricLastVowCharges === undefined) s.buffs.alaricLastVowCharges = 2;
+          grantAlaricFaithStacks(s, 1, state, ft, log);
+          if (ft) ft(s.uid, `⚖️ СВЯЩЕННЫЙ ОБЕТ (${vowDuration} х.)`, "text-amber-300 font-black");
+          if (log) log(`${s.name} воздвигает «Священный обет» на ${vowDuration} хода (+1 стак «Долга веры»): 35% урона союзников перенаправляется на Аларика.`);
+        }
+      },
+      {
+        id: "alaric_q", name: "Завет непоколебимой веры", type: "Skill2", cost: 6, target: "AllEnemies",
+        description: "Высвобождает силу «Долга веры» (не расходуя стаки), нанося всем врагам 150%/250%/350%/450%/600% DEF Geo-урона (C5: до 680%) и создавая поле «Завет непоколебимой веры» на 2 хода (до +20% ATK и +12% DEF от базовых статов; C6: +2 п.п. за стак).",
+        statsText: "Урон от стаков: 0:150% | 1-2:250% | 3-4:350% | 5-6:450% | 7-8:600% DEF (C5 до 680%)\nПоле (2 х.): до +20% ATK / +12% DEF от базы (C6 +2 п.п./стак)\nCOST: 6",
+        execute: (s, t, state, log, ft, pl) => {
+          const stacks = s.buffs.alaricFaithStacks?.length || 0;
+          let mult = 1.5;
+          if (stacks >= 7) mult = 6.0;
+          else if (stacks >= 5) mult = 4.5;
+          else if (stacks >= 3) mult = 3.5;
+          else if (stacks >= 1) mult = 2.5;
+          if (c >= 5 && stacks > 4) {
+            mult += 0.20 * (stacks - 4);
+          }
+          if (s.buffs.echoOathPersonal && s.buffs.echoOathAlaricFaithDmgPerStack && stacks > 0) {
+            mult += (s.buffs.echoOathAlaricFaithDmgPerStack / 100) * stacks;
+          }
+
+          if (pl) pl(s.uid, "alaric_covenant");
+          if (pl) pl(s.uid, "Geo");
+          t.forEach(enemy => {
+            if (enemy.stats.hp > 0) {
+              dealDamage(s, enemy, mult, "Geo", log, ft, pl, 1, state);
+            }
+          });
+
+          const tiers = getAlaricCovenantBaseTiers(stacks);
+          s.buffs.alaricCovenantField = {
+            turns: 2,
+            fresh: true,
+            atkPct: tiers.atkPct,
+            defPct: tiers.defPct,
+          };
+          syncAlaricCovenantFieldStats(state);
+          const totalC6 = c >= 6 ? stacks * 2 : 0;
+          if (ft) ft(s.uid, `🏛️ ЗАВЕТ (+${tiers.atkPct + totalC6}% ATK / +${tiers.defPct + totalC6}% DEF)`, "text-yellow-300 font-black text-xs");
+          if (log) log(`${s.name} использует «Завет непоколебимой веры» (${stacks} стаков, ${Math.round(mult * 100)}% DEF): поле усиливает отряд (+${tiers.atkPct + totalC6}% ATK / +${tiers.defPct + totalC6}% DEF) на 2 хода.`);
+        }
+      }
+    ]
+  }),
+
+  miriel: (uid, l, c, arts = []) => ({
+    id: "miriel", uid, isEnemy: false, name: "Мириэль", element: "Cryo", color: "bg-cyan-950 text-cyan-100 border-cyan-400", level: l, constellation: c,
+    image: getCharSplash('miriel') || undefined,
+    stats: scaleStats(1220, 245, 75, 58, l, c, arts), atb: 0, cooldowns: {}, buffs: { mirielMirrorTurns: 0, mirielImprints: 0, mirielRedirectedEnemies: {} },
+    skills: [
+      {
+        id: "miriel_atk", name: "По ту сторону стекла", type: "Attack", cost: 0, target: "SingleEnemy",
+        description: "Мириэль касается поверхности зеркала, выпуская из него ледяное отражение, которое дважды атакует одного противника (по 45% ATK Cryo).",
+        statsText: "Урон: 45% ATK Cryo × 2 (90% ATK Cryo)\nЦель: один противник\nCOST: 0",
+        execute: (s, t, state, log, ft, pl) => {
+          const target = t[0];
+          if (!target || target.stats.hp <= 0) return;
+          if (pl) pl(target.uid, "miriel_mirror_slash");
+          if (pl) pl(target.uid, "Cryo");
+          dealDamage(s, target, 0.90, "Cryo", log, ft, pl, 2, state);
+        }
+      },
+      {
+        id: "miriel_e", name: "Подмена отражения", type: "Skill1", cost: 3, target: "AllAllies",
+        description: "Создаёт на поле боя искажённое зеркало (3 хода). Все одиночные атакующие удары врагов перенаправляются на союзника с наибольшим текущим HP, снижают Крио RES врага на 4% за стак (макс. 12%, 2 хода) и дают 1 Отпечаток (макс. 3). На 3 Отпечатках зеркало разрушается через 2 хода Мириэль (100% ATK Cryo всем врагам).",
+        statsText: "Зеркало: 3 хода | Снижение Крио RES: -4% (C1: -6%), макс. -12% (-18%), 2 х.\nОтпечатки: до 3 (взрыв 100% ATK Cryo всем через 2 хода)\nCOST: 3",
+        execute: (s, _t, _state, log, ft, pl) => {
+          s.buffs.mirielMirrorTurns = 3;
+          s.buffs.mirielMirrorFresh = true;
+          s.buffs.mirielRedirectedEnemies = {};
+          if (pl) pl(s.uid, "miriel_mirror");
+          if (pl) pl(s.uid, "Cryo");
+          if (ft) ft(s.uid, "🪞 ИСКАЖЁННОЕ ЗЕРКАЛО (3 х.)", "text-cyan-200 font-black");
+          if (log) log(`${s.name} создаёт «Искажённое зеркало» на 3 хода: одиночные атаки врагов перенаправляются в союзника с макс. HP.`);
+        }
+      },
+      {
+        id: "miriel_q", name: "Мир, которого нет", type: "Skill2", cost: 6, target: "AllEnemies",
+        description: "Раскрывает искажённое зеркало, нанося всем врагам 180% ATK Cryo и дополнительно +50% ATK Cryo за каждый Отпечаток (макс. +150% = 330% ATK Cryo), расходуя все накопленные Отпечатки.",
+        statsText: "Урон: 180% ATK Cryo + 50% за Отпечаток (макс. 330%)\nУдаров: 1 | Цель: все противники\nCOST: 6",
+        execute: (s, t, state, log, ft, pl) => {
+          const imprints = Math.min(3, s.buffs.mirielImprints || 0);
+          const totalMult = 1.80 + imprints * 0.50;
+          s.buffs.mirielImprints = 0;
+          s.buffs.mirielImprintExpireTurns = 0;
+          s.buffs.mirielImprintExpireFresh = false;
+
+          if (pl) pl(s.uid, "miriel_world");
+          if (pl) pl(s.uid, "Cryo");
+          if (ft && imprints > 0) {
+            ft(s.uid, `🪞 РАЗРЯД ОТПЕЧАТКОВ ×${imprints} (${Math.round(totalMult * 100)}%)`, "text-cyan-200 font-black text-xs");
+          }
+          if (log) {
+            log(`${s.name} использует «Мир, которого нет» (${imprints} Отп. → ${Math.round(totalMult * 100)}% ATK Cryo всем врагам)!`);
+          }
+
+          t.forEach(enemy => {
+            if (enemy.stats.hp <= 0) return;
+            if (pl) pl(enemy.uid, "miriel_shard_hit");
+            dealDamage(s, enemy, totalMult, "Cryo", log, ft, pl, 1, state);
+            if (c >= 5) {
+              enemy.buffs.mirielFragileTurns = 2;
+              if (ft) ft(enemy.uid, "💥 Хрупкое отражение (C5)", "text-sky-200 font-bold text-xs");
+            }
+          });
+        }
+      }
+    ]
   })
 };
 
@@ -5703,7 +7002,7 @@ export const createBasicEnemy = (level: number = 1, blueprintId?: string, isAbys
     
     // Balanced HP and damage scaling for standard vs abyss vs boss
     let hpMult = isAbyss ? (isBoss ? 10 : 4) : (isBoss ? 2.5 : 1.2);
-    let atkMult = isAbyss ? (isBoss ? 1.6 : 1.2) : (isBoss ? 1.15 : 0.95);
+    let atkMult = isAbyss ? (isBoss ? 2.1 : 1.55) : (isBoss ? 1.5 : 1.2);
     let defMult = isAbyss ? 1.2 : 1.0;
 
     // Smooth early-game curve for story and standard battles so starter teams can win comfortably:
@@ -5795,7 +7094,7 @@ export const createTrainingDummy = (
   dummy.stats.hp = Number.MAX_SAFE_INTEGER;
   dummy.stats.maxHp = Number.MAX_SAFE_INTEGER;
   dummy.stats.def = 0;
-  dummy.stats.atk = attacksEnabled ? Math.round(100 * attackPower / 100) : 0;
+  dummy.stats.atk = attacksEnabled ? Math.round(2000 * attackPower / 100) : 0;
   dummy.stats.spd = attacksEnabled ? attackSpeed : 0;
   dummy.skills = [{
     ...dummy.skills[0],
@@ -5843,7 +7142,25 @@ export const generateAbyssWaves = (floorId: number, level: number): Combatant[][
          }
       }
       
-      enemies.push(createBasicEnemy(level, bp, true, isBoss));
+      const enemy = createBasicEnemy(level, bp, true, isBoss);
+      if (floorId >= 9) {
+        const lunarTier = Math.min(3, floorId - 9); // 0: fl.9, 1: fl.10, 2: fl.11, 3: fl.12
+        const lunarNormalHpMults = [2.8, 3.6, 4.5, 5.8];
+        const lunarBossHpMults = [3.5, 5.0, 6.8, 9.0];
+        const lunarNormalAtkMults = [1.35, 1.55, 1.75, 2.0];
+        const lunarBossAtkMults = [1.45, 1.65, 1.85, 2.15];
+
+        const hpScale = isBoss ? lunarBossHpMults[lunarTier] : lunarNormalHpMults[lunarTier];
+        const atkScale = isBoss ? lunarBossAtkMults[lunarTier] : lunarNormalAtkMults[lunarTier];
+        const minAtkFloor = isBoss ? 2700 + lunarTier * 630 : 1900 + lunarTier * 430;
+
+        enemy.level = level;
+        enemy.stats.hp = Math.floor(enemy.stats.hp * hpScale);
+        enemy.stats.maxHp = enemy.stats.hp;
+        enemy.stats.atk = Math.max(minAtkFloor, Math.floor(enemy.stats.atk * atkScale));
+        enemy.stats.baseAtk = enemy.stats.atk;
+      }
+      enemies.push(enemy);
     }
     waves.push(enemies);
   }
@@ -6080,16 +7397,29 @@ export const generateBossRushWave = (stage: number): Combatant[] => {
   const wave = [boss];
   
   if (stage === 0) {
-    wave.push(createBasicEnemy(84, 'spark'));
-    wave.push(createBasicEnemy(84, 'pulse'));
+    // Stage 1: Single-target duel (solo boss, no adds)
   } else if (stage === 1) {
-    // Adds reinforce the Cryo boss but do not change its elemental weaknesses.
-    wave.push(createBasicEnemy(88, 'pulse'));
-    wave.push(createBasicEnemy(88, 'spark'));
+    // Stage 2: Freeze stage (boss + 2 adds vulnerable to Freeze / Cryo + Hydro)
+    const add1 = createBasicEnemy(88, 'tide');
+    add1.aura = "Hydro";
+    add1.buffs.bossRushWeakTo = ["Cryo", "Hydro"];
+    add1.buffs.bossRushMechanic = 'freeze';
+    const add2 = createBasicEnemy(88, 'glacier');
+    add2.aura = "Hydro";
+    add2.buffs.bossRushWeakTo = ["Cryo", "Hydro"];
+    add2.buffs.bossRushMechanic = 'freeze';
+    wave.push(add1, add2);
   } else if (stage === 2) {
-    // Final-stage adds pressure the team while the boss remains weak to Hydro and Cryo.
-    wave.push(createBasicEnemy(94, 'tide'));
-    wave.push(createBasicEnemy(94, 'glacier'));
+    // Stage 3: Geo / Crystallize & Shield stage
+    const add1 = createBasicEnemy(94, 'aegis');
+    add1.aura = "Pyro";
+    add1.buffs.bossRushWeakTo = ["Geo"];
+    add1.buffs.bossRushMechanic = 'geo';
+    const add2 = createBasicEnemy(94, 'claymore');
+    add2.aura = "Electro";
+    add2.buffs.bossRushWeakTo = ["Geo"];
+    add2.buffs.bossRushMechanic = 'geo';
+    wave.push(add1, add2);
   }
   
   return wave;
@@ -6121,66 +7451,69 @@ export const createBossRushEnemy = (stage: number): Combatant => {
 
   const configs = [
     {
-      id: "boss_six_covenant",
-      name: "«СТРАЖ ПОСЛЕДНЕЙ КЛЯТВЫ»",
-      element: "Geo" as Element,
+      id: "boss_seven_duelist",
+      name: "«ТЕНЬ ПОСЛЕДНЕГО ДУЭЛЯНТА»",
+      element: "Physical" as Element,
       aura: undefined,
-      weakTo: ["Physical", "Electro"] as Element[],
-      color: "bg-slate-950 border-slate-400",
+      weakTo: [] as Element[],
+      mechanic: 'single_target' as const,
+      color: "bg-slate-950 border-rose-500",
       level: 88,
-      hp: 820000,
+      hp: 900000,
       atk: 1320,
-      def: 620,
+      def: 650,
       spd: 106,
       critRate: 22,
       critDamage: 52,
       image: getCharSplash('boss_colossus') || undefined,
       skills: [
-        createSkill("br6_covenant_strike", "Удар клятвы", "Attack", 0, "SingleEnemy", 1.25, "Physical"),
-        createSkill("br6_covenant_quake", "Трещина бастиона", "Skill1", 3, "AllEnemies", 1.5, "Geo"),
-        createSkill("br6_covenant_judgment", "Последний приговор", "Skill2", 5, "AllEnemies", 2.7, "Physical")
+        createSkill("br7_duelist_strike", "Клинок дуэли", "Attack", 0, "SingleEnemy", 1.35, "Physical"),
+        createSkill("br7_duelist_pierce", "Точечный выпад", "Skill1", 3, "SingleEnemy", 1.75, "Physical"),
+        createSkill("br7_duelist_verdict", "Приговор чести", "Skill2", 5, "AllEnemies", 2.55, "Physical")
       ]
     },
     {
-      id: "boss_six_briar_eater",
-      name: "«ПОЖИРАТЕЛЬ АЛОГОГО САДА»",
-      element: "Cryo" as Element,
-      aura: "Pyro" as Element,
-      weakTo: ["Pyro", "Dendro"] as Element[],
-      color: "bg-rose-950 border-rose-500",
+      id: "boss_seven_frost_keeper",
+      name: "«ХРАНИТЕЛЬ ХРУПКОГО ЛЬДА»",
+      element: "Hydro" as Element,
+      aura: "Hydro" as Element,
+      weakTo: ["Cryo", "Hydro"] as Element[],
+      mechanic: 'freeze' as const,
+      color: "bg-cyan-950 border-cyan-400",
       level: 93,
-      hp: 1080000,
-      atk: 1450,
-      def: 720,
-      spd: 100,
+      hp: 1120000,
+      atk: 1460,
+      def: 700,
+      spd: 102,
       critRate: 20,
       critDamage: 52,
-      image: getCharSplash('boss_void_prism') || undefined,
+      image: getCharSplash('boss_frost_giant') || undefined,
       skills: [
-        createSkill("br6_briar_strike", "Ледяной шип", "Attack", 0, "SingleEnemy", 1.3, "Cryo"),
-        createSkill("br6_briar_bloom", "Обмороженный цветок", "Skill1", 3, "AllEnemies", 1.55, "Cryo"),
-        createSkill("br6_briar_blizzard", "Метель увядания", "Skill2", 6, "AllEnemies", 2.9, "Cryo")
+        createSkill("br7_frost_lash", "Ледяной поток", "Attack", 0, "SingleEnemy", 1.3, "Hydro"),
+        createSkill("br7_frost_surge", "Студёный вал", "Skill1", 3, "AllEnemies", 1.55, "Cryo"),
+        createSkill("br7_frost_shatter", "Крушение глетчера", "Skill2", 6, "AllEnemies", 2.85, "Cryo")
       ]
     },
     {
-      id: "boss_six_tide_watcher",
-      name: "«НАБЛЮДАТЕЛЬ БЕЗДОННОГО ПРИЛИВА»",
-      element: "Electro" as Element,
-      aura: "Electro" as Element,
-      weakTo: ["Hydro", "Cryo"] as Element[],
-      color: "bg-cyan-950 border-cyan-500",
+      id: "boss_seven_basalt_archon",
+      name: "«АРХОНТ БАЗАЛЬТА»",
+      element: "Geo" as Element,
+      aura: "Pyro" as Element,
+      weakTo: ["Geo"] as Element[],
+      mechanic: 'geo' as const,
+      color: "bg-amber-950 border-amber-500",
       level: 98,
-      hp: 1320000,
-      atk: 1620,
-      def: 640,
-      spd: 105,
+      hp: 1350000,
+      atk: 1600,
+      def: 740,
+      spd: 104,
       critRate: 20,
       critDamage: 55,
-      image: getCharSplash('boss_frost_giant') || undefined,
+      image: getCharSplash('boss_void_prism') || undefined,
       skills: [
-        createSkill("br6_tide_strike", "Разряд глубины", "Attack", 0, "SingleEnemy", 1.35, "Electro"),
-        createSkill("br6_tide_surge", "Приливная волна", "Skill1", 3, "AllEnemies", 1.6, "Electro"),
-        createSkill("br6_tide_collapse", "Коллапс бездны", "Skill2", 6, "AllEnemies", 3, "Electro")
+        createSkill("br7_basalt_crush", "Молот породы", "Attack", 0, "SingleEnemy", 1.35, "Geo"),
+        createSkill("br7_basalt_tremor", "Тектонический сдвиг", "Skill1", 3, "AllEnemies", 1.6, "Geo"),
+        createSkill("br7_basalt_collapse", "Обвал монолита", "Skill2", 6, "AllEnemies", 2.95, "Geo")
       ]
     }
   ];
@@ -6200,7 +7533,12 @@ export const createBossRushEnemy = (stage: number): Combatant => {
     stats: { hp: cfg.hp, maxHp: cfg.hp, atk: cfg.atk, def: cfg.def, spd: cfg.spd },
     atb: 20,
     cooldowns: {},
-    buffs: { critChance: cfg.critRate, critDamage: cfg.critDamage, bossRushWeakTo: cfg.weakTo },
+    buffs: {
+      critChance: cfg.critRate,
+      critDamage: cfg.critDamage,
+      bossRushWeakTo: cfg.weakTo,
+      bossRushMechanic: cfg.mechanic
+    },
     skills: cfg.skills
   };
 };

@@ -10,8 +10,8 @@ import { HofmannitaFieldEffectOverlay, HofmannitaFieldEffectData, HofmannitaStag
 import { UnitCard } from './battle/UnitCard';
 import { UltimateCutsceneOverlay, UltimateCutsceneData, ULTIMATE_CHARACTER_CONFIGS } from './battle/UltimateCutsceneOverlay';
 import { motion, AnimatePresence } from 'motion/react';
-import { dealDamage, bloomDarkFlower, startHofmannitaTurn, advanceHofmannitaTurn, startCMHTurn, advanceCMHTurn, applyLioraEcho, advanceLioraTurn, advanceRennTurn } from '../data';
-import { applyEchoActionEffects, applySelinaEchoResonance, advanceEchoEnemyTurn, advanceEchoTurn, captureEchoActionState } from '../lib/echoes';
+import { dealDamage, bloomDarkFlower, startHofmannitaTurn, advanceHofmannitaTurn, startCMHTurn, advanceCMHTurn, applyLioraEcho, advanceLioraTurn, advanceRennTurn, advanceAlaricTurn, advanceMirielTurn, tickMirielEnemyTurnStart, tickMirielEnemyTurnEnd, startArtifactSetTurn, advanceArtifactSetTurn, tickArtifactSetEnemyTurnStart, getCharSplash } from '../data';
+import { applyEchoActionEffects, applySelinaEchoResonance, advanceEchoEnemyTurn, advanceEchoTurn, captureEchoActionState, triggerInkOathEcho } from '../lib/echoes';
 import { 
   playNormalAttackSound, 
   playElementalSkillSound, 
@@ -70,6 +70,12 @@ const CHARACTER_BATTLE_BURST_LEVELS: Record<string, 'skill' | 'ultimate'> = {
   liora_world: 'ultimate',
   renn_delivery: 'skill',
   renn_ultimate: 'ultimate',
+  alaric_vow: 'skill',
+  alaric_last_vow: 'skill',
+  alaric_covenant: 'ultimate',
+  miriel_mirror: 'skill',
+  miriel_shatter: 'ultimate',
+  miriel_world: 'ultimate',
 };
 
 export default function BattleScreen({ 
@@ -88,11 +94,24 @@ export default function BattleScreen({
 }: BattleScreenProps) {
   const [players, setPlayers] = useState<Combatant[]>(() => {
     return initialPlayers.map(p => {
-       const pb = { ...p, buffs: { ...p.buffs } };
+       const pb = {
+         ...p,
+         stats: {
+           ...p.stats,
+           baseAtk: p.stats.baseAtk && p.stats.baseAtk >= p.stats.atk ? p.stats.baseAtk : p.stats.atk,
+           baseDef: p.stats.baseDef && p.stats.baseDef >= p.stats.def ? p.stats.baseDef : p.stats.def,
+         },
+         buffs: { ...p.buffs },
+       };
        if (battleBuff?.includes("Крит. урон")) pb.buffs.critDamage = (pb.buffs.critDamage || 0) + 50;
        if (battleBuff?.includes("защита")) pb.buffs.shield = (pb.buffs.shield || 0) + p.stats.maxHp * 0.2;
        if (battleBuff?.includes("игнорирует")) pb.buffs.dmgBoost = (pb.buffs.dmgBoost || 0) + 15;
        if (p.id === 'cmh') pb.buffs.cmhBits = 1 + (initialPlayers.some(ally => ally.id === 'hofmannita') ? 1 : 0);
+       if (p.id === 'alaric') {
+         pb.buffs.alaricLastVowCharges = pb.buffs.alaricLastVowCharges ?? 2;
+         pb.buffs.alaricFaithStacks = pb.buffs.alaricFaithStacks || [];
+         pb.buffs.alaricFaithProgress = pb.buffs.alaricFaithProgress || 0;
+       }
        return pb;
     });
   });
@@ -116,6 +135,7 @@ export default function BattleScreen({
   const trainingFinishedRef = useRef(false);
   const victoryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const damageDealtRef = useRef<Record<string, number>>({});
+  const actionsTakenRef = useRef<Record<string, number>>({});
   const battleStartTimeRef = useRef<number>(Date.now());
   const battleEndedRef = useRef(false);
   const victorySoundPlayedRef = useRef(false);
@@ -183,6 +203,19 @@ export default function BattleScreen({
   const getBattleDurationSeconds = React.useCallback(() => {
     return Math.max(0.5, getElapsedBattleSeconds());
   }, [getElapsedBattleSeconds]);
+
+  const buildBattleStats = React.useCallback((): Record<string, number> => {
+    const stats: Record<string, number> = { ...damageDealtRef.current };
+    let totalActions = 0;
+    Object.entries(actionsTakenRef.current).forEach(([uid, count]) => {
+      const safeCount = Math.max(0, Math.floor(count || 0));
+      stats[`__actions:${uid}`] = safeCount;
+      totalActions += safeCount;
+    });
+    stats.__totalActions = totalActions;
+    stats.__duration = getBattleDurationSeconds();
+    return stats;
+  }, [getBattleDurationSeconds]);
 
   const toggleMute = () => {
     const newState = !muted;
@@ -259,23 +292,17 @@ export default function BattleScreen({
     }, 1000);
   }, [triggerShake]);
 
-  const handleCutsceneImpact = React.useCallback(() => {
-    if (pendingUltimateRef.current) {
-      pendingUltimateRef.current();
-      pendingUltimateRef.current = null;
-    }
-  }, []);
-
   const handleCutsceneComplete = React.useCallback(() => {
     if (cutsceneStartTimeRef.current !== null) {
       totalCutsceneTimeRef.current += (Date.now() - cutsceneStartTimeRef.current);
       cutsceneStartTimeRef.current = null;
     }
-    if (pendingUltimateRef.current) {
-      pendingUltimateRef.current();
-      pendingUltimateRef.current = null;
-    }
     setActiveCutscene(null);
+    if (pendingUltimateRef.current) {
+      const runSkill = pendingUltimateRef.current;
+      pendingUltimateRef.current = null;
+      runSkill();
+    }
 
     // Trigger battlefield effects strictly AFTER cutscene finishes and disappears
     if (pendingAftermathRef.current) {
@@ -285,12 +312,25 @@ export default function BattleScreen({
     }
   }, [triggerAftermath]);
 
+  // Preload party splash images in background so the first ultimate cut-in renders without decode stutter
+  useEffect(() => {
+    initialPlayers.forEach(p => {
+      const splash = getCharSplash(p.id);
+      if (splash) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = splash;
+      }
+    });
+  }, [initialPlayers]);
+
   // We use a ref for state to avoid dependency cycles in our game loop interval
   const stateRef = useRef({
     players,
     enemies,
     activeUnitId,
     isRunning: true,
+    activeCutscene: false,
     addFloatText: null as any,
     playEffect: null as any,
     damageDealt: damageDealtRef.current,
@@ -307,7 +347,7 @@ export default function BattleScreen({
       clearInterval(trainingTimerIntervalRef.current);
       trainingTimerIntervalRef.current = null;
     }
-    const stats = { ...damageDealtRef.current, __duration: getBattleDurationSeconds() };
+    const stats = buildBattleStats();
     if (reason === 'timer') {
       triggerVictorySequence(stats, stateRef.current.players);
       return;
@@ -319,7 +359,7 @@ export default function BattleScreen({
       tickIntervalRef.current = null;
     }
     onDefeat(stats, stateRef.current.players);
-  }, [getBattleDurationSeconds, isTrainingMode, onDefeat, triggerVictorySequence]);
+  }, [buildBattleStats, isTrainingMode, onDefeat, triggerVictorySequence]);
 
   useEffect(() => {
     if (!isTrainingMode) return;
@@ -359,7 +399,7 @@ export default function BattleScreen({
       }
       return;
     }
-    if (type === "shake" || type === "ultimate_aoe") triggerShake();
+    if (type === "shake" || type === "ultimate_aoe" || type === "alaric_covenant" || type === "alaric_last_vow" || type === "miriel_shatter" || type === "miriel_world") triggerShake();
     const burstLevel = CHARACTER_BATTLE_BURST_LEVELS[type];
     const arena = arenaRef.current;
     if (burstLevel && arena) {
@@ -404,12 +444,12 @@ export default function BattleScreen({
       liora && (actor.buffs.lioraShelterTurns || 0) > 0 && actor.buffs.lioraShelterOwnerUid === liora.uid,
     );
 
+    battleState.activeSkill = skill;
     if (!liora || (!worldActive && !shelterActive)) {
       execute();
       return;
     }
 
-    battleState.activeSkill = skill;
     const usesWorld = worldActive;
     const payload: LioraEchoPayload = {
       actorUid: actor.uid,
@@ -456,11 +496,11 @@ export default function BattleScreen({
       players, 
       enemies, 
       activeUnitId, 
-      isRunning: (!activeUnitId || isAutoBattle) && !showExitModal && !activeCutscene, 
+      isRunning: (!activeUnitId || isAutoBattle) && !showExitModal && !activeCutscene,
+      activeCutscene: !!activeCutscene,
       addFloatText, 
       playEffect,
       damageDealt: damageDealtRef.current,
-      lastChecksum: 0,
       isAutoBattle,
       isDistortionMode: !!isDistortionMode
     };
@@ -476,6 +516,8 @@ export default function BattleScreen({
         }
         return;
       }
+
+      if (stateRef.current.activeCutscene) return;
 
       const { players: currPlayers, enemies: currEnemies, damageDealt } = stateRef.current;
       if (stateRef.current.activeUnitId !== 'cmh') {
@@ -513,7 +555,7 @@ export default function BattleScreen({
             tickIntervalRef.current = null;
           }
           stateRef.current.isRunning = false;
-          const stats = { ...damageDealt, __duration: getBattleDurationSeconds() };
+          const stats = buildBattleStats();
           onDefeat(stats, currPlayers);
         }
         return;
@@ -540,7 +582,7 @@ export default function BattleScreen({
           return;
         } else {
           if (!battleEndedRef.current) {
-            const stats = { ...damageDealt, __duration: getBattleDurationSeconds() };
+            const stats = buildBattleStats();
             triggerVictorySequence(stats, currPlayers);
           }
           return;
@@ -569,6 +611,7 @@ export default function BattleScreen({
         if (p.atb >= 100 && !hasActive) {
           hasActive = true;
           setActiveUnitId(p.id);
+          startArtifactSetTurn(p);
 
           if (p.id === "hofmannita") {
             const turnState = {
@@ -640,6 +683,21 @@ export default function BattleScreen({
             } else {
                skill = usableSkills.find(s => s.type === "Skill2") || usableSkills.find(s => s.type === "Skill1") || usableSkills[0] || p.skills[0];
             }
+         } else if (p.id === 'miriel') {
+            const qSkill = usableSkills.find(s => s.type === "Skill2" || s.id === 'miriel_q');
+            const eSkill = usableSkills.find(s => s.type === "Skill1" || s.id === 'miriel_e');
+            const normalSkill = usableSkills.find(s => s.type === "Attack") || p.skills[0];
+            const imprints = p.buffs.mirielImprints || 0;
+            const mirrorActive = (p.buffs.mirielMirrorTurns || 0) > 0;
+            if (qSkill && (imprints >= 3 || (mirrorActive && imprints >= 1 && (p.buffs.mirielMirrorTurns || 0) <= 1))) {
+               skill = qSkill;
+            } else if (eSkill && !mirrorActive) {
+               skill = eSkill;
+            } else if (qSkill && imprints > 0) {
+               skill = qSkill;
+            } else {
+               skill = eSkill || normalSkill;
+            }
          } else {
             const qSkill = usableSkills.find(s => s.type === "Skill2");
             const eSkill = usableSkills.find(s => s.type === "Skill1");
@@ -689,6 +747,7 @@ export default function BattleScreen({
               enemyParty: newEnemies,
               turnQueue: [],
               activeUnit: p,
+              activeSkill: skill,
               logs: [],
               damageDealt: damageDealtRef.current,
               lastChecksum: 0,
@@ -699,17 +758,30 @@ export default function BattleScreen({
             const charConfig = ULTIMATE_CHARACTER_CONFIGS[p.id];
 
             const runAISkill = () => {
+              actionsTakenRef.current[p.uid] = (actionsTakenRef.current[p.uid] || 0) + 1;
               setAttackingUnitId(p.uid);
               setTimeout(() => setAttackingUnitId(null), 500);
 
               const echoActionSnapshot = captureEchoActionState(newPlayers);
+              const wrappedAiPlayEffect = (targetUid: string, effectType: string) => {
+                stateRef.current.playEffect(targetUid, effectType);
+                if (
+                  (effectType === 'heal' || effectType === 'shield') &&
+                  !p.isEnemy &&
+                  (p.buffs.echoInkOathAtkPct || 0) > 0 &&
+                  !p.buffs.echoInkOathTriggeredThisAction &&
+                  newPlayers.some(ally => ally.uid === targetUid && ally.stats.hp > 0)
+                ) {
+                  triggerInkOathEcho(p, newPlayers, addLog, stateRef.current.addFloatText, p.uid);
+                }
+              };
               executeSkillWithLioraEcho(p, skill, fakeState, () => {
-                skill.execute(p, targets, fakeState, addLog, stateRef.current.addFloatText, stateRef.current.playEffect);
+                skill.execute(p, targets, fakeState, addLog, stateRef.current.addFloatText, wrappedAiPlayEffect);
               });
               if (skill.name === p.buffs.echoRoseSelinaSkillName) {
                 applySelinaEchoResonance(p, newPlayers, addLog, stateRef.current.addFloatText);
               }
-              applyEchoActionEffects(p, newPlayers, echoActionSnapshot, addLog, stateRef.current.addFloatText);
+              applyEchoActionEffects(p, newPlayers, echoActionSnapshot, addLog, stateRef.current.addFloatText, skill.type, skill);
               
               if (!playSignatureSkillSound(p.id, skill.type, cutsceneSpeedMode === 'skip')) {
                 if (p.id === 'hofmannita') {
@@ -748,10 +820,15 @@ export default function BattleScreen({
               advanceHofmannitaTurn(p, fakeState, addLog, stateRef.current.addFloatText);
               if (p.id === 'cmh') advanceCMHTurn(p, addLog);
               advanceRennTurn(p);
+              advanceMirielTurn(p, fakeState, addLog, stateRef.current.addFloatText, stateRef.current.playEffect);
             };
 
             if (charConfig && isThirdSkill && cutsceneSpeedMode !== 'skip') {
-              pendingUltimateRef.current = runAISkill;
+              pendingUltimateRef.current = () => {
+                runAISkill();
+                setPlayers([...newPlayers]);
+                setEnemies([...newEnemies]);
+              };
               pendingAftermathRef.current = {
                 charId: p.id,
                 charName: p.name,
@@ -886,7 +963,14 @@ export default function BattleScreen({
 
             advanceLioraTurn(p, stateRef.current.addFloatText, addLog);
             advanceRennTurn(p);
+            advanceAlaricTurn(
+              p,
+              { playerParty: newPlayers, enemyParty: newEnemies, turnQueue: [], activeUnit: p, logs: [], damageDealt: damageDealtRef.current },
+              addLog,
+              stateRef.current.addFloatText,
+            );
             advanceEchoTurn(p);
+            advanceArtifactSetTurn(p, addLog, stateRef.current.addFloatText);
             p.atb = 0;
             if (p.buffs.hofmannitaExtraActionPending) {
                p.buffs.hofmannitaExtraActionPending = false;
@@ -931,6 +1015,7 @@ export default function BattleScreen({
               
               modifiedE.atb = 0;
               advanceEchoEnemyTurn(modifiedE);
+              tickArtifactSetEnemyTurnStart(modifiedE);
               modifiedE.buffs.trapStacks--;
               
               if (stateRef.current.addFloatText) {
@@ -959,6 +1044,8 @@ export default function BattleScreen({
                modifiedE.buffs.cmhBassTurns--;
                if (modifiedE.buffs.cmhBassTurns === 0) modifiedE.buffs.cmhBassResDown = 0;
             }
+            tickMirielEnemyTurnStart(modifiedE);
+            tickArtifactSetEnemyTurnStart(modifiedE);
 
             if (modifiedE.buffs.critOvercool && modifiedE.buffs.critOvercool > 0) {
                modifiedE.buffs.critOvercool--;
@@ -1018,14 +1105,19 @@ export default function BattleScreen({
             if (target) {
                // Execute random skill (currently just 1)
                const skill = modifiedE.skills[0];
-               const fakeState = { playerParty: newPlayers, enemyParty: newEnemies, turnQueue: [], activeUnit: modifiedE, logs: [], damageDealt: damageDealtRef.current,
+               const fakeState = { playerParty: newPlayers, enemyParty: newEnemies, turnQueue: [], activeUnit: modifiedE, activeSkill: skill, logs: [], damageDealt: damageDealtRef.current,
     lastChecksum: 0 };
                
                // Visual jump for enemy
                setAttackingUnitId(modifiedE.uid);
                setTimeout(() => setAttackingUnitId(null), 500);
 
-               skill.execute(modifiedE, [target], fakeState, addLog, stateRef.current.addFloatText, stateRef.current.playEffect);
+               const skillTargets = skill.target === "AllEnemies" ? alivePlayers : [target];
+               skill.execute(modifiedE, skillTargets, fakeState, addLog, stateRef.current.addFloatText, stateRef.current.playEffect);
+               tickMirielEnemyTurnEnd(modifiedE);
+               if (modifiedE.buffs.bossRushMechanic === 'freeze' && modifiedE.buffs.frozen && modifiedE.buffs.frozen > 0) {
+                 modifiedE.buffs.frozen--;
+               }
                playNormalAttackSound();
             }
           } else {
@@ -1059,7 +1151,7 @@ export default function BattleScreen({
         characterBattleBurstTimeoutRef.current = null;
       }
     };
-  }, [onDefeat, onVictory, isDistortionMode, isTrainingMode, finishTraining, executeSkillWithLioraEcho]);
+  }, [onDefeat, onVictory, isDistortionMode, isTrainingMode, finishTraining, executeSkillWithLioraEcho, buildBattleStats]);
 
   const handleSkillSelect = (skill: Skill) => {
     if (selectedSkill?.id === skill.id) {
@@ -1099,6 +1191,7 @@ export default function BattleScreen({
     const charConfig = ULTIMATE_CHARACTER_CONFIGS[activeUnit.id];
 
     const runPlayerSkill = () => {
+      actionsTakenRef.current[activeUnit.uid] = (actionsTakenRef.current[activeUnit.uid] || 0) + 1;
       // Animate Attacker
       setAttackingUnitId(activeUnit.uid);
       setTimeout(() => setAttackingUnitId(null), 600);
@@ -1108,14 +1201,27 @@ export default function BattleScreen({
         enemyParty: enemies,
         turnQueue: [],
         activeUnit,
+        activeSkill: selectedSkill,
         logs: [],
         damageDealt: damageDealtRef.current,
         lastChecksum: 0,
         cmhActionId: `${activeUnit.uid}-${Date.now()}-${Math.random()}`,
       };
       const echoActionSnapshot = captureEchoActionState(players);
+      const wrappedPlayEffect = (targetUid: string, effectType: string) => {
+        playEffect(targetUid, effectType);
+        if (
+          (effectType === 'heal' || effectType === 'shield') &&
+          !activeUnit.isEnemy &&
+          (activeUnit.buffs.echoInkOathAtkPct || 0) > 0 &&
+          !activeUnit.buffs.echoInkOathTriggeredThisAction &&
+          players.some(ally => ally.uid === targetUid && ally.stats.hp > 0)
+        ) {
+          triggerInkOathEcho(activeUnit, players, addLog, addFloatText, activeUnit.uid);
+        }
+      };
       executeSkillWithLioraEcho(activeUnit, selectedSkill, fakeState, () => {
-        selectedSkill.execute(activeUnit, targets, fakeState, addLog, addFloatText, playEffect);
+        selectedSkill.execute(activeUnit, targets, fakeState, addLog, addFloatText, wrappedPlayEffect);
       });
       if (selectedSkill.name === activeUnit.buffs.echoRoseSelinaSkillName) {
         applySelinaEchoResonance(activeUnit, players, addLog, addFloatText);
@@ -1136,7 +1242,7 @@ export default function BattleScreen({
           addLog(`${activeUnit.name} собирает три капли Тихого дождя и исцеляет союзников.`);
         }
       }
-      applyEchoActionEffects(activeUnit, players, echoActionSnapshot, addLog, addFloatText);
+      applyEchoActionEffects(activeUnit, players, echoActionSnapshot, addLog, addFloatText, selectedSkill.type, selectedSkill);
       
       // Play sound matching skill type
       if (!playSignatureSkillSound(activeUnit.id, selectedSkill.type, cutsceneSpeedMode === 'skip')) {
@@ -1241,7 +1347,21 @@ export default function BattleScreen({
       // Reset ATB and clear active state
       advanceLioraTurn(activeUnit, addFloatText, addLog);
       advanceRennTurn(activeUnit);
+      advanceMirielTurn(
+        activeUnit,
+        fakeState,
+        addLog,
+        addFloatText,
+        playEffect,
+      );
+      advanceAlaricTurn(
+        activeUnit,
+        { playerParty: players, enemyParty: enemies, turnQueue: [], activeUnit, logs: [], damageDealt: damageDealtRef.current },
+        addLog,
+        addFloatText,
+      );
       advanceEchoTurn(activeUnit);
+      advanceArtifactSetTurn(activeUnit, addLog, addFloatText);
       activeUnit.atb = 0;
       if (activeUnit.buffs.hofmannitaExtraActionPending) {
          activeUnit.buffs.hofmannitaExtraActionPending = false;
@@ -1262,7 +1382,7 @@ export default function BattleScreen({
       setTimeout(() => {
         if (!battleEndedRef.current && enemies.every(e => e.stats.hp <= 0)) {
           if (currentWave >= enemyWaves.length - 1) {
-            const stats = { ...damageDealtRef.current, __duration: getBattleDurationSeconds() };
+            const stats = buildBattleStats();
             triggerVictorySequence(stats, players);
           }
         }
@@ -1419,6 +1539,18 @@ export default function BattleScreen({
       .filter(unit => unit.buffs.lioraShelterOwnerUid === lioraUnit.uid)
       .map(unit => unit.buffs.lioraShelterTurns ?? 0))
     : 0;
+  const alaricUnit = players.find(p => p.id === 'alaric' && p.stats.hp > 0);
+  const alaricFaithStacks = alaricUnit?.buffs.alaricFaithStacks?.length ?? 0;
+  const alaricVowTurns = alaricUnit?.buffs.alaricVowTurns ?? 0;
+  const alaricLastVowCharges = alaricUnit?.buffs.alaricLastVowCharges ?? 0;
+  const alaricCovenantTurns = alaricUnit?.buffs.alaricCovenantField?.turns ?? 0;
+  const alaricC6Pp = (alaricUnit && alaricUnit.constellation >= 6) ? alaricFaithStacks * 2 : 0;
+  const alaricCovenantAtkPct = alaricCovenantTurns > 0 ? (alaricUnit?.buffs.alaricCovenantField?.atkPct ?? 0) + alaricC6Pp : 0;
+  const alaricCovenantDefPct = alaricCovenantTurns > 0 ? (alaricUnit?.buffs.alaricCovenantField?.defPct ?? 0) + alaricC6Pp : 0;
+  const mirielUnit = players.find(p => p.id === 'miriel' && p.stats.hp > 0);
+  const mirielMirrorTurns = mirielUnit?.buffs.mirielMirrorTurns ?? 0;
+  const mirielImprints = mirielUnit?.buffs.mirielImprints ?? 0;
+  const mirielImprintExpireTurns = mirielUnit?.buffs.mirielImprintExpireTurns ?? 0;
   return (
     <div 
       className="w-full max-w-7xl h-[100dvh] md:h-[95dvh] flex flex-col bg-[#07080b] md:rounded-3xl overflow-hidden md:border border-white/10 shadow-2xl font-sans text-white/90 ring-1 ring-white/5 relative"
@@ -1432,7 +1564,7 @@ export default function BattleScreen({
         }}
         className={cn(
           "flex-1 relative bg-gradient-to-br from-[#101216] via-[#07080b] to-[#101216] p-3 sm:p-5 md:p-6 flex flex-col justify-between overflow-hidden min-h-0",
-          activeCutscene && "pointer-events-none"
+          activeCutscene && "pointer-events-none cutscene-bg-paused"
         )}
       >
         
@@ -1487,6 +1619,15 @@ export default function BattleScreen({
           cmhFinalDropTurns={cmhUnit?.buffs.cmhFinalDropTurns ?? 0}
           lioraWorldTurns={lioraWorldTurns}
           lioraShelterTurns={lioraShelterTurns}
+          alaricVowTurns={alaricVowTurns}
+          alaricFaithStacks={alaricFaithStacks}
+          alaricLastVowCharges={alaricLastVowCharges}
+          alaricCovenantTurns={alaricCovenantTurns}
+          alaricCovenantAtkPct={alaricCovenantAtkPct}
+          alaricCovenantDefPct={alaricCovenantDefPct}
+          mirielMirrorTurns={mirielMirrorTurns}
+          mirielImprints={mirielImprints}
+          mirielImprintExpireTurns={mirielImprintExpireTurns}
         />
 
         {/* Lingering Ultimate Aftermath Elemental Field Effects */}
@@ -1890,11 +2031,10 @@ export default function BattleScreen({
         </div>
       )}
 
-      {/* Fullscreen Ultimate Cinematic Cutscene Overlay (Time Freeze & 2-3s Burst Animation) */}
+      {/* Fullscreen Ultimate Cinematic Cutscene Overlay (GPU Time Freeze Cut-in) */}
       <UltimateCutsceneOverlay 
         cutscene={activeCutscene} 
         fastMode={cutsceneSpeedMode === 'fast'}
-        onImpact={handleCutsceneImpact}
         onComplete={handleCutsceneComplete} 
       />
 

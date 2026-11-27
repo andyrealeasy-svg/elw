@@ -1,511 +1,1320 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronRight, Expand, Gem, Map, Music2, Sparkles, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  CheckCircle2,
+  Compass,
+  Eye,
+  Gem,
+  Mail,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Users
+} from 'lucide-react';
 import { PlayerProfile } from '../types';
-import { getCharSplash } from '../data';
-import { LIORA_ROUTE_ACTS, LioraRouteAct } from '../data/lioraRouteEvent';
+import { characterBlueprints, getCharSplash } from '../data';
 import { cn } from '../lib/utils';
 
-export type EidoliaEventId = 'LIORA_ROUTE' | 'POSTCARD' | 'STREET_MUSIC' | 'FIVE_MINUTES';
+export type EidoliaEventId = 'POST_LETTER' | 'SHIFTING_STREET' | 'MARBLE_GAZE';
+export type EventLevel = 1 | 2 | 3;
 
 interface Props {
   eventId: EidoliaEventId;
   profile: PlayerProfile;
   updateProfile: (updater: (p: PlayerProfile) => PlayerProfile) => void;
+  setRoute: (r: any) => void;
 }
 
-const PIXEL_LIORA = [
-  '......HHHH......',
-  '.....HHHHHH.....',
-  '....HHHHHHHH....',
-  '...HHHSSSSHHH...',
-  '...HHSSSSSSHH...',
-  '....HSESSSEHH...',
-  '....HHSSSSHHH...',
-  '.....HPPPHHH....',
-  '.....HPPPHH......',
-  '....CCBBBBCC.....',
-  '...CCBBBBBBCC....',
-  '....CBBBBBBC.....',
-  '.....BBBBBB......',
-  '.....BBBBBB......',
-  '....HH.BB.HH.....',
-  '....HH.BB.HH.....',
-  '....HH.BB.HH.....',
-  '....DD....DD.....'
-];
-
-const PIXEL_COLORS: Record<string, string> = {
-  H: '#63749e', S: '#f5d6c5', E: '#34466d', P: '#efb4dc',
-  C: '#e9a9d2', B: '#a9c5e8', D: '#593f67'
-};
-
-function PixelLiora() {
-  return (
-    <svg viewBox="0 0 16 18" className="h-full w-full overflow-visible [image-rendering:pixelated]" role="img" aria-label="Пиксельная Лиора">
-      {PIXEL_LIORA.flatMap((row, y) => [...row].map((pixel, x) => pixel !== '.' && (
-        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={PIXEL_COLORS[pixel] || '#63749e'} />
-      )))}
-    </svg>
-  );
+interface LevelConfig {
+  level: EventLevel;
+  label: string;
+  difficultyLabel: string;
+  minigameInstruction: string;
+  enemySummary: string;
+  minigameGems: number;
+  combatGems: number;
+  combatGold: number;
+  combatExp: number;
 }
 
-const terrainFor = (x: number, y: number) => {
-  const landmarks: Record<string, string> = {
-    '4,2': 'bg-[#8c634b]',
-    '5,2': 'bg-[#9a6a4b]',
-    '11,2': 'bg-[#99705b]',
-    '12,2': 'bg-[#a47b62]',
-    '13,6': 'bg-[#536f9a]',
-    '14,6': 'bg-[#536f9a]',
-    '7,7': 'bg-[#907356]',
-    '8,7': 'bg-[#907356]'
-  };
-  if (landmarks[`${x},${y}`]) return landmarks[`${x},${y}`];
-  const path = Math.abs(y - (7 - Math.round(x * 0.35))) <= 1
-    || Math.abs(y - (2 + Math.round(x * 0.25))) <= 1
-    || (x >= 4 && x <= 8 && y >= 4 && y <= 6)
-    || (x >= 9 && x <= 13 && y >= 3 && y <= 5);
-  if (path) return (x + y) % 2 ? 'bg-[#9a7958]' : 'bg-[#8b6b4d]';
-  return (x * 7 + y * 11) % 4 === 0 ? 'bg-[#41694c]' : 'bg-[#365d43]';
-};
-
-const pointDistance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-  Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-
-function RouteMiniGame({ actIndex, onSolved }: { actIndex: number; onSolved: () => void }) {
-  const [answer, setAnswer] = useState<number | null>(null);
-  const [sequence, setSequence] = useState<number[]>([]);
-  const [rings, setRings] = useState([0, 0, 0]);
-  const [echoes, setEchoes] = useState<number[]>([]);
-  const routeSolved = answer === 0;
-  const musicPattern = [1, 0, 2, 1];
-  const musicSolved = sequence.length === musicPattern.length && sequence.every((note, i) => note === musicPattern[i]);
-  const signsSolved = rings[0] === 2 && rings[1] === 0 && rings[2] === 3;
-  const memorySolved = answer === 1;
-  const echoesSolved = echoes.length >= 5;
-  const postcardOrder = actIndex === 6 ? [0, 2, 1] : [0, 1, 2];
-  const postcardSolved = sequence.length === postcardOrder.length && sequence.every((value, i) => value === postcardOrder[i]);
-
-  const choose = (value: number, correct: boolean) => {
-    setAnswer(value);
-    if (correct) onSolved();
-  };
-  const tapNote = (note: number) => {
-    const next = [...sequence, note];
-    setSequence(next);
-    if (next.length === musicPattern.length && next.every((value, i) => value === musicPattern[i])) onSolved();
-    else if (next.some((value, i) => value !== musicPattern[i])) setSequence([]);
-  };
-  const tapPostcard = (value: number) => {
-    const next = [...sequence, value];
-    setSequence(next);
-    if (next.length === postcardOrder.length && next.every((item, i) => item === postcardOrder[i])) onSolved();
-    else if (next.some((item, i) => item !== postcardOrder[i])) setSequence([]);
-  };
-  const descriptions: Record<LioraRouteAct['miniGame'], string> = {
-    none: '',
-    route: 'На развилке выберите путь по подсказке Лиоры.',
-    rhythm: 'Повторите короткую мелодию музыканта.',
-    signs: 'Поверните указатели: круг, волна и лист.',
-    memory: 'Что на миг изменилось в тихом дворике?',
-    echoes: 'Нажмите на пять городских отголосков, пока они не исчезли.',
-    postcard: actIndex === 6
-      ? 'Соберите маршрут: площадь, сад, беседка.'
-      : 'Нарисуйте прогулку: фонтан, арка, чашка чая.'
-  };
-
-  return (
-    <section className="rounded-2xl border border-fuchsia-300/15 bg-black/30 p-4">
-      <p className="text-[10px] font-black uppercase tracking-widest text-fuchsia-200">{descriptions[LIORA_ROUTE_ACTS[actIndex].miniGame]}</p>
-      {LIORA_ROUTE_ACTS[actIndex].miniGame === 'route' && (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {['Налево, к арке', 'Направо, к мастерской'].map((label, index) => (
-            <button key={label} onClick={() => choose(index, index === 0)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs font-bold text-white hover:border-fuchsia-300/40">{label}</button>
-          ))}
-          {answer !== null && !routeSolved && <p className="col-span-2 text-xs text-amber-200">Лиора уверена, что направо уже ходила.</p>}
-        </div>
-      )}
-      {LIORA_ROUTE_ACTS[actIndex].miniGame === 'rhythm' && (
-        <>
-          <p className="mt-3 text-[10px] text-cyan-100/70">Мотив: высокая → низкая → звонкая → высокая.</p>
-          <div className="mt-3 flex gap-2">
-            {['низкая', 'высокая', 'звонкая'].map((label, note) => <button key={label} onClick={() => tapNote(note)} aria-label={label} className={cn('flex h-12 flex-1 flex-col items-center justify-center gap-1 rounded-xl border text-cyan-100 transition hover:bg-cyan-400/20', note === 1 ? 'border-cyan-200/30 bg-cyan-400/10' : 'border-white/10 bg-white/5')}><Music2 className="h-4 w-4" /><span className="text-[8px] uppercase">{label}</span></button>)}
-          </div>
-          <p className="mt-2 text-[10px] text-white/40">Нот сыграно: {sequence.length}/4</p>
-        </>
-      )}
-      {LIORA_ROUTE_ACTS[actIndex].miniGame === 'signs' && (
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <p className="col-span-3 text-[10px] text-amber-100/70">Совместите контуры: круг — 3, волна — 1, лист — 4.</p>
-          {rings.map((value, i) => <button key={i} onClick={() => setRings(previous => previous.map((n, index) => index === i ? (n + 1) % 4 : n))} className="rounded-xl border border-white/10 bg-white/5 py-3 text-center text-lg text-amber-100 hover:border-amber-200/40">{['◯', '〰', '❧'][i]}<span className="block text-[9px] text-white/40">{value + 1} • повернуть</span></button>)}
-          {signsSolved && <button onClick={onSolved} className="col-span-3 rounded-xl bg-emerald-500/20 py-2 text-xs font-black text-emerald-200">Открыть проход</button>}
-        </div>
-      )}
-      {LIORA_ROUTE_ACTS[actIndex].miniGame === 'memory' && (
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          {['В чашке появился чай', 'За окном наступил вечер', 'На столе лежит карта'].map((label, i) => <button key={label} onClick={() => choose(i, i === 1)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs font-bold text-white hover:border-fuchsia-300/40">{label}</button>)}
-          {answer !== null && !memorySolved && <p className="text-xs text-amber-200 sm:col-span-3">Вспомните, что на мгновение изменилось в окне.</p>}
-        </div>
-      )}
-      {LIORA_ROUTE_ACTS[actIndex].miniGame === 'echoes' && (
-        <div className="mt-3 grid grid-cols-5 gap-2">
-          {Array.from({ length: 5 }, (_, i) => <button key={i} disabled={echoes.includes(i)} onClick={() => { const next = [...echoes, i]; setEchoes(next); if (next.length === 5) onSolved(); }} className={cn('aspect-square rounded-xl border text-xl transition', echoes.includes(i) ? 'border-emerald-300/20 bg-emerald-400/10 opacity-30' : 'animate-pulse border-indigo-300/20 bg-indigo-400/10 hover:bg-indigo-400/25')}>✧</button>)}
-          <p className="col-span-5 text-[10px] text-white/40">Осталось отголосков: {5 - echoes.length}</p>
-        </div>
-      )}
-      {LIORA_ROUTE_ACTS[actIndex].miniGame === 'postcard' && (
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {(actIndex === 6 ? ['Площадь', 'Беседка', 'Сад'] : ['Фонтан', 'Арка', 'Чай']).map((place, i) => <button key={place} onClick={() => tapPostcard(i)} className="rounded-xl border border-white/10 bg-white/5 px-2 py-3 text-xs font-bold text-white hover:border-fuchsia-300/40">{place}<span className="mt-1 block text-[9px] text-white/40">{sequence.includes(i) ? `Остановка ${sequence.indexOf(i) + 1}` : 'Выбрать'}</span></button>)}
-          <p className="col-span-3 text-[10px] text-white/40">Карточек выбрано: {sequence.length}/3</p>
-        </div>
-      )}
-      {(routeSolved || musicSolved || signsSolved || memorySolved || echoesSolved || postcardSolved) && (
-        <p className="mt-3 flex items-center gap-1 text-xs font-bold text-emerald-200"><Check className="h-4 w-4" /> Готово — можно продолжать прогулку.</p>
-      )}
-    </section>
-  );
+interface Post230EventMeta {
+  id: EidoliaEventId;
+  combatPrefix: string;
+  title: string;
+  subtitle: string;
+  illustration: string;
+  storyLead: string;
+  storyBeat: string;
+  minigameTitle: string;
+  combatTitle: string;
+  combatDesc: string;
+  storyTeam: string[];
+  levels: Record<EventLevel, LevelConfig>;
 }
 
-const smallEventContent: Record<Exclude<EidoliaEventId, 'LIORA_ROUTE'>, {
-  title: string; subtitle: string; description: string; reward: number; gold: number; claimedKey: string
-}> = {
-  POSTCARD: {
-    title: 'Открытка без адреса',
-    subtitle: 'Соберите три места в правильной последовательности',
-    description: 'На обороте старой открытки Лиора оставила подсказку к короткой прогулке. Восстановите порядок остановок.',
-    reward: 60, gold: 12000, claimedKey: 'eidoliaPostcardClaimed'
+const POST230_EVENTS: Record<EidoliaEventId, Post230EventMeta> = {
+  POST_LETTER: {
+    id: 'POST_LETTER',
+    combatPrefix: 'post230_combat_letter',
+    title: 'Почта без отправителя',
+    subtitle: 'Площадь у фонтана • Курьерский маршрут Ренна',
+    illustration: 'https://i.postimg.cc/YSLwPb6p/Solnecnaa-plosad_-goroda-s-fontanom.png',
+    storyLead:
+      'Разобрав утреннюю сумку на площади, Ренн обнаружил, что безымянный конверт из той самой связки всё-таки нужно доставить — но улицы в старом квартале начали сдвигаться в такт шагам.',
+    storyBeat:
+      '«Сначала собери сургучные печати и доберись до набережной. Если письмо опять потеряет адрес, разберёмся на месте».',
+    minigameTitle: 'Маршрут курьера',
+    combatTitle: 'Разрыв у почтового ящика',
+    combatDesc:
+      'Едва печать легла на конверт, из щели в брусчатке вырвался сгусток уличного искажения.',
+    storyTeam: ['renn', 'moyan', 'kopro', 'liora'],
+    levels: {
+      1: {
+        level: 1,
+        label: 'Уровень 1',
+        difficultyLabel: 'Лёгкий',
+        minigameInstruction:
+          'Проведите Ренна по сетке 4×4 не более чем за 16 ходов, обойдите два завала и соберите обе печати перед выходом к цели.',
+        enemySummary: 'Волна 1: Гадюка сдвига · Пульс-разведчик (ур. 62)',
+        minigameGems: 30,
+        combatGems: 80,
+        combatGold: 15000,
+        combatExp: 3000
+      },
+      2: {
+        level: 2,
+        label: 'Уровень 2',
+        difficultyLabel: 'Средний',
+        minigameInstruction:
+          'Сетка 4×4, 15 ходов, 2 печати. Мерцающие проходы ◈ и ✕ меняются местами после каждого вашего шага.',
+        enemySummary: 'Волна 1: Гадюка сдвига · Пульс-разведчик · Искра квартала (ур. 68–70)',
+        minigameGems: 40,
+        combatGems: 110,
+        combatGold: 25000,
+        combatExp: 5000
+      },
+      3: {
+        level: 3,
+        label: 'Уровень 3',
+        difficultyLabel: 'Сложный',
+        minigameInstruction:
+          'Квартал 5×5, 20 ходов, 3 печати. Ворота сдвига открываются и закрываются парами каждые два хода — рассчитайте момент прохода.',
+        enemySummary: 'Волна 1: Гадюка сдвига · Пульс-разведчик · Искра квартала [Элита] (ур. 72–74)',
+        minigameGems: 50,
+        combatGems: 150,
+        combatGold: 35000,
+        combatExp: 7500
+      }
+    }
   },
-  STREET_MUSIC: {
-    title: 'Мелодия на паузе',
-    subtitle: 'Повторите мотив музыканта',
-    description: 'Музыкант играет ноты у фонтана, но каждый раз останавливается перед последней. Запомните и повторите весь мотив.',
-    reward: 75, gold: 15000, claimedKey: 'eidoliaMusicClaimed'
+  SHIFTING_STREET: {
+    id: 'SHIFTING_STREET',
+    combatPrefix: 'post230_combat_street',
+    title: 'Улица, которой нет на карте',
+    subtitle: 'Белые мосты • Прогулка с Лиорой',
+    illustration: 'https://i.postimg.cc/KzXyhBfd/Nebesnyj-gorod-sredi-vodopadov-i-sakur.png',
+    storyLead:
+      'Как и предупреждала Лиора на прощание, один из переулков у фонтана просто решил переместиться к белым мостам. Карта показывает пустоту, но контур дороги всё ещё можно свести вручную.',
+    storyBeat:
+      '«Не ищи улицу там, где она была вчера. Просто поверни каменные пролёты так, чтобы проход снова захотел открыться».',
+    minigameTitle: 'Калибровка мостов',
+    combatTitle: 'Стражи белого тумана',
+    combatDesc:
+      'Когда контур квартала замкнулся, за белой аркой пробудились охранные тени тумана.',
+    storyTeam: ['liora', 'moyan', 'kopro', 'selina'],
+    levels: {
+      1: {
+        level: 1,
+        label: 'Уровень 1',
+        difficultyLabel: 'Лёгкий',
+        minigameInstruction:
+          'Поверните 7 пролётов на поле 3×3 (две колонны неподвижны), чтобы соединить Вход сверху слева с Белой аркой снизу справа.',
+        enemySummary: 'Волна 1: Ледяной часовой · Приливный страж (ур. 64)',
+        minigameGems: 30,
+        combatGems: 80,
+        combatGold: 15000,
+        combatExp: 3000
+      },
+      2: {
+        level: 2,
+        label: 'Уровень 2',
+        difficultyLabel: 'Средний',
+        minigameInstruction:
+          'Соедините все 9 секций моста на поле 3×3 единой линией от Входа (сверху слева) до Белой арки (снизу справа).',
+        enemySummary: 'Волна 1: Ледяной часовой · Приливный страж · Импульсный дрон (ур. 70–72)',
+        minigameGems: 40,
+        combatGems: 110,
+        combatGold: 25000,
+        combatExp: 5000
+      },
+      3: {
+        level: 3,
+        label: 'Уровень 3',
+        difficultyLabel: 'Сложный',
+        minigameInstruction:
+          'Большая развязка 4×4: соедините все 15 активных мостов в единый маршрут вокруг каменной колонны к Белой арке.',
+        enemySummary: 'Волна 1: Ледяной часовой · Приливный страж · Импульсный дрон [Элита] (ур. 74–76)',
+        minigameGems: 50,
+        combatGems: 150,
+        combatGold: 35000,
+        combatExp: 7500
+      }
+    }
   },
-  FIVE_MINUTES: {
-    title: 'Ещё пять минут',
-    subtitle: 'Найдите единственную деталь, которая изменилась',
-    description: 'В тихом дворике время будто замерло. Сравните два мгновения и отыщите, что на короткий миг было не на своём месте.',
-    reward: 90, gold: 18000, claimedKey: 'eidoliaFiveMinutesClaimed'
+  MARBLE_GAZE: {
+    id: 'MARBLE_GAZE',
+    combatPrefix: 'post230_combat_gallery',
+    title: 'Взгляд из мраморной галереи',
+    subtitle: 'Белое здание • Алый отзвук Весперис',
+    illustration: 'https://i.postimg.cc/vZNsXpVb/Portret-Vesperis-v-mramornoj-galeree.png',
+    storyLead:
+      'Когда глаза на портрете Весперис открылись лишь на мгновение, по мраморной галерее пробежала алая рябь. На зеркальных гранях у входа проступили три печати Красного кардинала.',
+    storyBeat:
+      '«Не смотри в треснувшие отражения. Повтори узор, который отвечает на голос галереи — и узнаем, кто зовёт изнутри».',
+    minigameTitle: 'Резонанс зеркал',
+    combatTitle: 'Эхо Красного кардинала',
+    combatDesc:
+      'Снятие печатей раскололо тишину галереи — путь вперёд преградило алое воплощение резонанса.',
+    storyTeam: ['moyan', 'kopro', 'liora', 'miriel'],
+    levels: {
+      1: {
+        level: 1,
+        label: 'Уровень 1',
+        difficultyLabel: 'Лёгкий',
+        minigameInstruction:
+          '2 спокойных раунда (3 и 4 вспышки) без треснувших зеркал. Запомните порядок граней и повторите его.',
+        enemySummary: 'Волна 1: Алый авангард · Искра галереи (ур. 66)',
+        minigameGems: 30,
+        combatGems: 90,
+        combatGold: 20000,
+        combatExp: 4000
+      },
+      2: {
+        level: 2,
+        label: 'Уровень 2',
+        difficultyLabel: 'Средний',
+        minigameInstruction:
+          '3 раунда (3, 4 и 5 вспышек). В третьем раунде появляется одна треснувшая ложная грань — не нажимайте на неё.',
+        enemySummary: 'Волна 1: Алый авангард · Манифестация Красного кардинала [Босс] (ур. 72–74)',
+        minigameGems: 40,
+        combatGems: 130,
+        combatGold: 30000,
+        combatExp: 6500
+      },
+      3: {
+        level: 3,
+        label: 'Уровень 3',
+        difficultyLabel: 'Сложный',
+        minigameInstruction:
+          '3 быстрых раунда (4, 5 и 6 вспышек). Во втором раунде 1 треснувшая грань, в третьем — сразу 2 ложные грани.',
+        enemySummary: 'Волна 1: Алый авангард · Тень галереи · Манифестация Красного кардинала [Босс] (ур. 75–78)',
+        minigameGems: 60,
+        combatGems: 180,
+        combatGold: 45000,
+        combatExp: 10000
+      }
+    }
   }
 };
 
-function SmallEvent({ eventId, profile, updateProfile }: Props) {
-  const [sequence, setSequence] = useState<number[]>([]);
-  const [answer, setAnswer] = useState<number | null>(null);
-  const [claimedNow, setClaimedNow] = useState(false);
-  const info = smallEventContent[eventId as keyof typeof smallEventContent];
-  const completed = Boolean(profile.events?.[info.claimedKey]);
-  const rhythmPattern = [1, 0, 2, 1];
-  const postcardPattern = [0, 1, 2];
-  const solved = eventId === 'POSTCARD'
-    ? sequence.length === 3 && sequence.every((item, i) => item === postcardPattern[i])
-    : eventId === 'STREET_MUSIC'
-      ? sequence.length === 4 && sequence.every((item, i) => item === rhythmPattern[i])
-      : answer === 0;
-
-  const handleSequence = (value: number) => {
-    const target = eventId === 'POSTCARD' ? postcardPattern : rhythmPattern;
-    const next = [...sequence, value];
-    if (next.some((item, i) => item !== target[i])) setSequence([]);
-    else setSequence(next);
-  };
-  const claim = () => {
-    if (!solved || completed) return;
-    updateProfile(p => ({
-      ...p,
-      gems: p.gems + info.reward,
-      gold: p.gold + info.gold,
-      events: { ...p.events, [info.claimedKey]: true }
-    }));
-    setClaimedNow(true);
-  };
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-gradient-to-br from-cyan-950/50 via-[#10141b] to-indigo-950/30 p-6 sm:p-8">
-        <div className="absolute -right-8 -top-10 opacity-10"><Sparkles className="h-48 w-48" /></div>
-        <p className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-200">Маленькая история Эйдолии</p>
-        <h2 className="mt-2 text-3xl font-black text-white">{info.title}</h2>
-        <p className="mt-1 text-xs font-bold text-cyan-100/60">{info.subtitle}</p>
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/65">{info.description}</p>
-        <p className="mt-5 flex items-center gap-2 text-xs font-bold text-amber-200"><Gem className="h-4 w-4" /> Награда: {info.reward} кристаллов и {info.gold.toLocaleString('ru-RU')} золота</p>
-      </section>
-      <section className="rounded-3xl border border-white/10 bg-[#111114] p-5 sm:p-7">
-        {eventId === 'POSTCARD' && (
-          <>
-            <p className="mb-4 text-xs font-bold text-white/55">Выберите точки маршрута по очереди: фонтан → булочная → лестница к саду.</p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {['Фонтан', 'Булочная', 'Лестница к саду'].map((place, i) => <button key={place} onClick={() => handleSequence(i)} disabled={completed} className={cn('rounded-2xl border px-4 py-6 text-sm font-black text-white transition', sequence.includes(i) ? 'border-emerald-300/30 bg-emerald-500/10' : 'border-white/10 bg-white/5 hover:border-cyan-200/30')}>{place}<span className="mt-2 block text-[10px] text-white/40">{sequence.includes(i) ? `Остановка ${sequence.indexOf(i) + 1}` : 'Выбрать'}</span></button>)}
-            </div>
-          </>
-        )}
-        {eventId === 'STREET_MUSIC' && (
-          <>
-            <p className="mb-4 text-xs font-bold text-white/55">Мотив: высокая, низкая, звонкая, высокая. Нажмите ноты в том же порядке.</p>
-            <div className="grid grid-cols-3 gap-3">
-              {['Низкая', 'Высокая', 'Звонкая'].map((label, i) => <button key={label} onClick={() => handleSequence(i)} disabled={completed} className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/5 py-5 text-xs font-black text-white transition hover:border-cyan-200/30"><Music2 className={cn('h-6 w-6', i === 1 ? 'text-pink-200' : i === 2 ? 'text-amber-200' : 'text-cyan-200')} />{label}</button>)}
-            </div>
-          </>
-        )}
-        {eventId === 'FIVE_MINUTES' && (
-          <>
-            <p className="mb-4 text-xs font-bold text-white/55">Первое мгновение: в окне дневной свет. Второе мгновение: чашка всё ещё тёплая, а на улице солнечно.</p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {['В окне мелькнул закат', 'Чашка остыла', 'На скамье закрылась книга'].map((label, i) => <button key={label} onClick={() => setAnswer(i)} disabled={completed} className={cn('rounded-2xl border px-4 py-5 text-xs font-bold text-white transition', answer === i ? 'border-cyan-200/40 bg-cyan-400/10' : 'border-white/10 bg-white/5 hover:border-cyan-200/30')}>{label}</button>)}
-            </div>
-            {answer !== null && answer !== 0 && <p className="mt-3 text-xs text-amber-200">Попробуйте ещё раз: в этом дворике время на миг показало себя.</p>}
-          </>
-        )}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
-          <span className="text-xs text-white/40">{completed || claimedNow ? 'Награда получена' : solved ? 'Загадка решена!' : eventId === 'STREET_MUSIC' ? `Нот: ${sequence.length}/4` : eventId === 'POSTCARD' ? `Остановок: ${sequence.length}/3` : 'Выберите ответ'}</span>
-          <button disabled={!solved || completed} onClick={claim} className="rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 px-5 py-2.5 text-xs font-black uppercase text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">{completed || claimedNow ? 'Получено' : 'Завершить и получить награду'}</button>
-        </div>
-      </section>
-    </div>
-  );
+// ==========================================
+// MINI-GAME 1: COURIER ROUTE (3 LEVELS)
+// ==========================================
+interface CourierLevelDef {
+  size: number;
+  maxMoves: number;
+  start: { r: number; c: number };
+  goal: { r: number; c: number };
+  seals: { r: number; c: number }[];
+  walls: Set<string>;
+  gateMode: 'none' | 'every1' | 'every2';
+  gatesA: Set<string>;
+  gatesB: Set<string>;
 }
 
-function LioraRouteEvent(props: Props) {
-  const [player, setPlayer] = useState({ x: 1, y: 7 });
-  const [dialogueOpen, setDialogueOpen] = useState(false);
-  const [dialogueIndex, setDialogueIndex] = useState(0);
-  const [challengeSolved, setChallengeSolved] = useState(false);
-  const [interactionOpen, setInteractionOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const handledArrival = useRef<string | null>(null);
-  const currentAct = Math.min(Number(props.profile.events?.lioraRouteStage || 0), LIORA_ROUTE_ACTS.length);
-  const complete = currentAct >= LIORA_ROUTE_ACTS.length;
-  const act = LIORA_ROUTE_ACTS[Math.min(currentAct, LIORA_ROUTE_ACTS.length - 1)];
-  const line = act.dialogue[dialogueIndex];
-  const activeIllustration = act.dialogue.slice(0, dialogueIndex + 1).reverse().find(item => item.illustration)?.illustration;
-  const arrived = !complete && pointDistance(player, act) === 0;
-  const speakerCharacterIds: Record<string, string> = { 'Лиора': 'liora', 'Мо Янь': 'moyan', 'Копро': 'kopro' };
-  const speakerCharacterId = line?.characterId || speakerCharacterIds[line?.speaker || ''];
-  const speakerSplash = speakerCharacterId ? getCharSplash(speakerCharacterId) : null;
+const COURIER_LEVELS: Record<EventLevel, CourierLevelDef> = {
+  1: {
+    size: 4,
+    maxMoves: 16,
+    start: { r: 0, c: 0 },
+    goal: { r: 3, c: 3 },
+    seals: [{ r: 0, c: 3 }, { r: 2, c: 1 }],
+    walls: new Set(['1,1', '2,2']),
+    gateMode: 'none',
+    gatesA: new Set(),
+    gatesB: new Set()
+  },
+  2: {
+    size: 4,
+    maxMoves: 15,
+    start: { r: 0, c: 0 },
+    goal: { r: 3, c: 3 },
+    seals: [{ r: 0, c: 3 }, { r: 2, c: 0 }],
+    walls: new Set(['1,1', '2,3']),
+    gateMode: 'every1',
+    gatesA: new Set(['1,2']), // open when moves % 2 === 0
+    gatesB: new Set(['2,2'])  // open when moves % 2 === 1
+  },
+  3: {
+    size: 5,
+    maxMoves: 20,
+    start: { r: 0, c: 0 },
+    goal: { r: 4, c: 4 },
+    seals: [{ r: 0, c: 4 }, { r: 2, c: 2 }, { r: 4, c: 0 }],
+    walls: new Set(['1,1', '1,3', '3,1', '3,3']),
+    gateMode: 'every2',
+    gatesA: new Set(['2,1']), // open when Math.floor(moves / 2) % 2 === 0
+    gatesB: new Set(['2,3'])  // open when Math.floor(moves / 2) % 2 === 1
+  }
+};
 
-  const move = (dx: number, dy: number) => {
-    if (dialogueOpen || interactionOpen) return;
-    setPlayer(previous => ({
-      x: Math.max(0, Math.min(15, previous.x + dx)),
-      y: Math.max(0, Math.min(9, previous.y + dy))
-    }));
-  };
+function CourierRouteGame({
+  level,
+  alreadyCleared,
+  onSolved
+}: {
+  level: EventLevel;
+  alreadyCleared: boolean;
+  onSolved: () => void;
+}) {
+  const cfg = COURIER_LEVELS[level];
+  const [pos, setPos] = useState(cfg.start);
+  const [moves, setMoves] = useState(0);
+  const [collected, setCollected] = useState<string[]>([]);
+  const [won, setWon] = useState(false);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const moves: Record<string, [number, number]> = {
-        ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1],
-        ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0]
-      };
-      const direction = moves[event.key];
-      if (!direction) return;
-      event.preventDefault();
-      move(direction[0], direction[1]);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  const phaseAOpen =
+    cfg.gateMode === 'every1'
+      ? moves % 2 === 0
+      : cfg.gateMode === 'every2'
+      ? Math.floor(moves / 2) % 2 === 0
+      : true;
+  const phaseBOpen = !phaseAOpen;
 
-  useEffect(() => {
-    if (!arrived || complete) return;
-    const arrivalId = `${currentAct}:${player.x}:${player.y}`;
-    if (handledArrival.current === arrivalId) return;
-    handledArrival.current = arrivalId;
-    if (act.miniGame === 'none' || challengeSolved) {
-      setDialogueIndex(0);
-      setDialogueOpen(true);
-    } else {
-      setInteractionOpen(true);
-    }
-  }, [arrived, complete, currentAct, player.x, player.y, act.miniGame, challengeSolved]);
-
-  const startInteraction = () => {
-    if (act.miniGame === 'none' || challengeSolved) {
-      setDialogueIndex(0);
-      setDialogueOpen(true);
-    } else {
-      setInteractionOpen(true);
-    }
-  };
-
-  const finishAct = () => {
-    const nextStage = currentAct + 1;
-    props.updateProfile(p => ({
-      ...p,
-      events: {
-        ...p.events,
-        lioraRouteStage: nextStage,
-        ...(nextStage === LIORA_ROUTE_ACTS.length ? { lioraRouteComplete: true } : {})
+  const isBlocked = useCallback(
+    (r: number, c: number, stepCount: number) => {
+      const key = `${r},${c}`;
+      if (cfg.walls.has(key)) return true;
+      if (cfg.gateMode === 'every1') {
+        if (cfg.gatesA.has(key) && stepCount % 2 === 1) return true;
+        if (cfg.gatesB.has(key) && stepCount % 2 === 0) return true;
+      } else if (cfg.gateMode === 'every2') {
+        const phase = Math.floor(stepCount / 2) % 2;
+        if (cfg.gatesA.has(key) && phase === 1) return true;
+        if (cfg.gatesB.has(key) && phase === 0) return true;
       }
-    }));
-    setDialogueOpen(false);
-    setDialogueIndex(0);
-    setChallengeSolved(false);
-    setInteractionOpen(false);
-  };
+      return false;
+    },
+    [cfg]
+  );
 
-  const restart = () => {
-    props.updateProfile(p => ({ ...p, events: { ...p.events, lioraRouteStage: 0 } }));
-    setPlayer({ x: 1, y: 7 });
-    setChallengeSolved(false);
-    setDialogueOpen(false);
-    setInteractionOpen(false);
-    handledArrival.current = null;
-  };
+  const reset = useCallback(() => {
+    setPos(cfg.start);
+    setMoves(0);
+    setCollected([]);
+    setWon(false);
+  }, [cfg]);
 
-  const smallLandmarks = new Set(['4,2', '5,2', '11,2', '12,2', '13,6', '14,6', '7,7', '8,7']);
-  const tiles = Array.from({ length: 160 }, (_, index) => {
-    const x = index % 16;
-    const y = Math.floor(index / 16);
-    return { x, y };
-  });
+  const moveTo = useCallback(
+    (nr: number, nc: number) => {
+      if (won) return;
+      if (nr < 0 || nr >= cfg.size || nc < 0 || nc >= cfg.size) return;
+      if (Math.abs(nr - pos.r) + Math.abs(nc - pos.c) !== 1) return;
+      if (moves >= cfg.maxMoves) return;
+      if (isBlocked(nr, nc, moves)) return;
+
+      const nextMoves = moves + 1;
+      const key = `${nr},${nc}`;
+      const nextCollected =
+        cfg.seals.some((s) => `${s.r},${s.c}` === key) && !collected.includes(key)
+          ? [...collected, key]
+          : collected;
+
+      setPos({ r: nr, c: nc });
+      setMoves(nextMoves);
+      setCollected(nextCollected);
+
+      if (nr === cfg.goal.r && nc === cfg.goal.c && nextCollected.length === cfg.seals.length) {
+        setWon(true);
+        onSolved();
+      }
+    },
+    [won, cfg, pos, moves, isBlocked, collected, onSolved]
+  );
+
+  const outOfMoves = !won && moves >= cfg.maxMoves;
 
   return (
-    <div className={cn('mx-auto max-w-6xl space-y-5', isFullscreen && 'fixed inset-0 z-[110] max-w-none overflow-y-auto bg-[#08090b] p-3 sm:p-5')}>
-      {!isFullscreen && <section className="relative isolate overflow-hidden rounded-3xl border border-fuchsia-300/20 bg-gradient-to-r from-[#10121b] via-[#20162a] to-[#11151d]">
-        <img src={getCharSplash('liora') || ''} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_30%] opacity-30" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0a0a0c] via-[#0a0a0c]/85 to-transparent" />
-        <div className="flex min-h-52 flex-col justify-end p-6 sm:p-8">
-          <p className="text-[10px] font-black uppercase tracking-[0.22em] text-fuchsia-200">Сюжетное событие • Эйдолия</p>
-          <h2 className="mt-2 text-2xl font-black leading-tight text-white sm:text-3xl">Маршрут без конечной точки</h2>
-          <p className="mt-2 max-w-2xl text-sm text-white/65">Прогуляйтесь по городу вместе с Лиорой. Управляйте её пиксельной версией, встречайте жителей и открывайте новые остановки.</p>
-          <div className="mt-4 flex flex-wrap gap-3 text-[10px] font-bold text-white/50">
-            <span>Действие {complete ? 8 : currentAct + 1} / 8</span><span>•</span><span>Управление: WASD, стрелки или кнопки</span>
-          </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-xs text-white/70">
+        <div className="flex items-center gap-4 font-mono tabular-nums">
+          <span>
+            Ходы: <strong className={cn(outOfMoves ? 'text-rose-400' : 'text-white')}>{moves}</strong> / {cfg.maxMoves}
+          </span>
+          <span aria-hidden="true" className="text-white/25">·</span>
+          <span>
+            Печати: <strong className="text-amber-300">{collected.length}</strong> / {cfg.seals.length}
+          </span>
         </div>
-      </section>}
-
-      {isFullscreen && (
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#111318] px-4 py-2.5">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-black text-white">Маршрут без конечной точки</p>
-            <p className="truncate text-[10px] text-amber-100/65">{complete ? 'Прогулка завершена' : act.objective}</p>
-          </div>
-          <button onClick={() => setIsFullscreen(false)} aria-label="Закрыть полноэкранную карту" className="rounded-lg border border-white/10 p-2 text-white/60 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
-        </div>
-      )}
-
-      <div className={cn('grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,0.8fr)]', isFullscreen && 'min-h-[calc(100dvh-76px)] gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]')}>
-        <section className={cn('rounded-3xl border border-emerald-200/10 bg-[#101611] p-3 sm:p-5', isFullscreen && 'flex min-h-[min(78dvh,900px)] flex-col')}>
-          <div className="mb-3 flex items-center justify-between gap-3 px-1">
-            <div><p className="text-[9px] font-black uppercase tracking-widest text-emerald-200/60">Интерактивная карта</p><p className="mt-1 text-xs font-bold text-white/80">{complete ? 'Прогулка завершена' : act.title}</p></div>
-            <div className="flex items-center gap-2">
-              <span className="text-[9px] font-mono text-white/35">{player.x + 1}:{player.y + 1}</span>
-              {!isFullscreen && <button onClick={() => setIsFullscreen(true)} aria-label="Открыть карту на весь экран" title="Открыть карту на весь экран" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white/60 transition hover:border-emerald-200/30 hover:text-white"><Expand className="h-4 w-4" /></button>}
-            </div>
-          </div>
-          <div className={cn('relative mx-auto aspect-[16/10] w-full max-w-[760px] overflow-hidden rounded-2xl border-4 border-[#72513a] bg-[#365d43] shadow-[inset_0_0_30px_rgba(0,0,0,0.4)]', isFullscreen && 'min-h-[min(64dvh,760px)] max-w-none flex-1 aspect-auto')}>
-            <div className="absolute inset-0 grid grid-cols-16 grid-rows-10">
-              {tiles.map(({ x, y }) => {
-                const landmark = smallLandmarks.has(`${x},${y}`);
-                return (
-                  <button
-                    key={`${x}-${y}`}
-                    onClick={() => pointDistance(player, { x, y }) === 1 && move(x - player.x, y - player.y)}
-                    aria-label={`Клетка ${x + 1}, ${y + 1}`}
-                    className={cn('relative border-[0.5px] border-black/10', terrainFor(x, y), (x + y) % 2 === 0 && 'brightness-105')}
-                  >
-                    {landmark && <span className="absolute inset-[18%] border-2 border-[#503a36]/70 bg-[#b38a62] shadow-[inset_0_-4px_0_#71533f]"><span className="absolute left-1/4 top-1/4 h-1/4 w-1/4 bg-cyan-100/80" /></span>}
-                    {!landmark && (x * 3 + y * 5) % 13 === 0 && <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 bg-emerald-200/40" />}
-                  </button>
-                );
-              })}
-            </div>
-            {!complete && (
-              <>
-                <div className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${((act.x + 0.5) / 16) * 100}%`, top: `${((act.y + 0.45) / 10) * 100}%` }}>
-                  <span className="mb-0.5 rounded bg-black/70 px-1.5 py-0.5 text-[7px] font-black text-amber-100">{arrived ? 'ЗДЕСЬ' : 'ЦЕЛЬ'}</span>
-                  <span className={cn('flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-black', arrived ? 'border-amber-100 bg-amber-300 text-black animate-pulse' : 'border-amber-100/50 bg-amber-800/80 text-white')}>✦</span>
-                </div>
-                <div className="absolute z-20 -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_3px_2px_rgba(0,0,0,0.8)] transition-all duration-100" style={{ left: `${((player.x + 0.5) / 16) * 100}%`, top: `${((player.y + 0.5) / 10) * 100}%`, width: '7%', height: '16%' }}>
-                  <PixelLiora />
-                </div>
-              </>
-            )}
-            {complete && <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40"><div className="rounded-2xl border border-emerald-200/30 bg-[#0b1110]/90 px-6 py-5 text-center"><Check className="mx-auto h-8 w-8 text-emerald-200" /><p className="mt-2 text-sm font-black text-white">Маршрут пройден</p><button onClick={restart} className="mt-3 rounded-xl border border-white/10 px-4 py-2 text-[10px] font-black uppercase text-white/65 hover:bg-white/10">Пройти заново</button></div></div>}
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="text-[9px] text-white/35">Нажимайте соседние клетки или используйте клавиатуру.</p>
-            <div className="grid grid-cols-3 gap-1">
-              <span /><button onClick={() => move(0, -1)} aria-label="Вверх" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white/70 hover:bg-white/10"><ArrowUp className="h-3.5 w-3.5" /></button><span />
-              <button onClick={() => move(-1, 0)} aria-label="Влево" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white/70 hover:bg-white/10"><ArrowLeft className="h-3.5 w-3.5" /></button>
-              <button onClick={() => move(0, 1)} aria-label="Вниз" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white/70 hover:bg-white/10"><ArrowDown className="h-3.5 w-3.5" /></button>
-              <button onClick={() => move(1, 0)} aria-label="Вправо" className="rounded-lg border border-white/10 bg-white/5 p-2 text-white/70 hover:bg-white/10"><ArrowRight className="h-3.5 w-3.5" /></button>
-            </div>
-          </div>
-        </section>
-
-        <aside className={cn('space-y-4', isFullscreen && 'max-h-[calc(100dvh-76px)] overflow-y-auto pr-1')}>
-          <section className="rounded-3xl border border-white/10 bg-[#111114] p-5">
-            <p className="text-[9px] font-black uppercase tracking-widest text-fuchsia-200/70">{complete ? 'История завершена' : `Остановка ${currentAct + 1}`}</p>
-            <h3 className="mt-2 text-xl font-black text-white">{complete ? 'Маршрут без конечной точки' : act.title}</h3>
-            <p className="mt-2 text-xs leading-relaxed text-white/60">{complete ? 'Лиора оставила карточку маршрута на доске. А на карте появилась ещё одна крошечная отметка.' : act.objective}</p>
-            {!complete && (
-              <div className="mt-4">
-                {arrived ? (
-                <button onClick={() => interactionOpen || dialogueOpen ? (setInteractionOpen(false), setDialogueOpen(false)) : startInteraction()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-3 text-xs font-black uppercase text-white transition hover:bg-fuchsia-500">
-                  {interactionOpen || dialogueOpen ? 'Свернуть сцену' : challengeSolved ? 'Продолжить разговор' : act.miniGame === 'none' ? 'Поговорить с Лиорой' : 'Осмотреть место'} <ChevronRight className="h-4 w-4" />
-                </button>
-                ) : <p className="rounded-xl border border-white/5 bg-black/20 px-3 py-3 text-[10px] font-bold text-white/40">Дойдите до мерцающей отметки на карте.</p>}
-              </div>
-            )}
-          </section>
-
-          {!complete && (
-            <section className="rounded-3xl border border-white/10 bg-[#111114] p-4">
-              <p className="mb-3 text-[9px] font-black uppercase tracking-widest text-white/35">Путь прогулки</p>
-              <div className="space-y-2">
-                {LIORA_ROUTE_ACTS.map((item, index) => <div key={item.title} className={cn('flex items-center gap-2 text-[10px]', index < currentAct ? 'text-emerald-200/60' : index === currentAct ? 'font-black text-amber-100' : 'text-white/25')}><span className="flex h-5 w-5 items-center justify-center rounded-full border border-current text-[8px]">{index < currentAct ? '✓' : index + 1}</span>{item.title}</div>)}
-              </div>
-            </section>
-          )}
-          {interactionOpen && arrived && !complete && (
-            <RouteMiniGame actIndex={currentAct} onSolved={() => { setChallengeSolved(true); setInteractionOpen(false); setDialogueIndex(0); setDialogueOpen(true); }} />
-          )}
-        </aside>
+        <button
+          type="button"
+          onClick={reset}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white/80 hover:bg-white/10 transition cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> Сбросить
+        </button>
       </div>
 
-      {dialogueOpen && line && (
-        <div className="fixed inset-0 z-[130] flex items-end justify-center bg-black/85 p-3 sm:items-center sm:p-6">
-          <section className="relative grid w-full max-w-4xl overflow-hidden rounded-3xl border border-fuchsia-200/20 bg-[#101015] shadow-2xl md:grid-cols-[0.8fr_1.2fr]">
-            <button onClick={() => setDialogueOpen(false)} aria-label="Закрыть диалог" className="absolute right-3 top-3 z-10 rounded-lg bg-black/50 p-2 text-white/60 transition hover:text-white"><X className="h-4 w-4" /></button>
-            <div className="relative flex min-h-44 items-center justify-center overflow-hidden bg-gradient-to-br from-fuchsia-950/50 to-black sm:min-h-64">
-              {activeIllustration ? (
-                <img src={activeIllustration} alt="Маршрут на карте Эйдолии" className="h-full max-h-72 w-full object-cover" />
-              ) : line.speaker === 'Сцена' ? (
-                <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(49,77,67,0.7),#101015)]"><Map className="h-20 w-20 text-emerald-100/30" /></div>
-              ) : speakerSplash ? (
-                <div className="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-900 to-[#17131d]">
-                  <span className="absolute bottom-3 left-3 z-10 rounded-lg bg-black/50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-white/60">{line.speaker}</span>
-                  <img src={speakerSplash} alt={line.speaker} onError={event => { event.currentTarget.style.display = 'none'; }} className="h-full max-h-72 w-full object-contain object-top" />
-                </div>
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-[#17131d]">
-                  <span className="text-6xl text-white/20">✦</span>
-                  <span className="mt-3 text-xs font-black uppercase tracking-widest text-white/45">{line.speaker}</span>
-                </div>
-              )}
-            </div>
-            <div className="p-5 sm:p-7">
-              <p className="text-[9px] font-black uppercase tracking-widest text-fuchsia-200/65">{act.title}</p>
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <h3 className="text-lg font-black text-white">{line.speaker}</h3>
-                <span className="text-[10px] font-mono text-white/35">{dialogueIndex + 1}/{act.dialogue.length}</span>
-              </div>
-              <p className="mt-3 min-h-20 text-sm leading-relaxed text-white/70">{line.text}</p>
-              <button onClick={() => dialogueIndex < act.dialogue.length - 1 ? setDialogueIndex(index => index + 1) : finishAct()} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-fuchsia-600 px-4 py-3 text-xs font-black uppercase text-white transition hover:bg-fuchsia-500">
-                {dialogueIndex < act.dialogue.length - 1 ? 'Далее' : currentAct === LIORA_ROUTE_ACTS.length - 1 ? 'Завершить прогулку' : 'К следующей остановке'} <ChevronRight className="h-4 w-4" />
+      <div className="flex flex-col xl:flex-row gap-6 items-center xl:items-start">
+        <div
+          className={cn(
+            'grid gap-2 w-full shrink-0 mx-auto xl:mx-0',
+            cfg.size === 5
+              ? 'grid-cols-5 max-w-[360px] min-w-[270px]'
+              : 'grid-cols-4 max-w-[340px] min-w-[260px]'
+          )}
+        >
+          {Array.from({ length: cfg.size * cfg.size }, (_, idx) => {
+            const r = Math.floor(idx / cfg.size);
+            const c = idx % cfg.size;
+            const key = `${r},${c}`;
+            const isPlayer = pos.r === r && pos.c === c;
+            const isGoal = r === cfg.goal.r && c === cfg.goal.c;
+            const hasSeal = cfg.seals.some((s) => s.r === r && s.c === c) && !collected.includes(key);
+            const isStaticWall = cfg.walls.has(key);
+            const isGate = cfg.gatesA.has(key) || cfg.gatesB.has(key);
+            const blockedNow = isBlocked(r, c, moves);
+            const adjacent = Math.abs(r - pos.r) + Math.abs(c - pos.c) === 1;
+            const canStep = !won && !outOfMoves && adjacent && !blockedNow;
+
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={!canStep}
+                onClick={() => moveTo(r, c)}
+                aria-label={`Клетка ${r + 1}-${c + 1}`}
+                className={cn(
+                  'aspect-square min-w-0 rounded-xl border p-1 flex flex-col items-center justify-center text-center transition relative select-none overflow-hidden',
+                  isPlayer
+                    ? 'border-amber-400 bg-amber-500/20 text-white shadow-[0_0_16px_rgba(251,191,36,0.25)]'
+                    : isStaticWall
+                    ? 'border-white/5 bg-black/70 text-white/25 cursor-not-allowed'
+                    : blockedNow
+                    ? 'border-rose-500/30 bg-rose-950/30 text-rose-300/75 cursor-not-allowed'
+                    : canStep
+                    ? 'border-cyan-400/50 bg-cyan-950/30 text-white hover:bg-cyan-500/20 cursor-pointer'
+                    : 'border-white/10 bg-white/[0.03] text-white/60'
+                )}
+              >
+                {isPlayer ? (
+                  <>
+                    <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-amber-300 shrink-0" />
+                    <span className="mt-1 text-[9px] sm:text-[10px] font-bold leading-none">Ренн</span>
+                  </>
+                ) : isStaticWall ? (
+                  <>
+                    <ShieldAlert className="h-4 w-4 opacity-50 shrink-0" />
+                    <span className="mt-1 text-[9px] leading-none">Завал</span>
+                  </>
+                ) : isGate ? (
+                  <>
+                    <span className="text-xs font-mono font-bold leading-none">{blockedNow ? '✕' : '◈'}</span>
+                    <span className="mt-1 text-[8px] sm:text-[9px] leading-none">
+                      {blockedNow ? 'Закр.' : 'Откр.'}
+                    </span>
+                  </>
+                ) : hasSeal ? (
+                  <>
+                    <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
+                    <span className="mt-1 text-[8px] sm:text-[9px] font-bold text-amber-200 leading-none">Печать</span>
+                  </>
+                ) : isGoal ? (
+                  <>
+                    <CheckCircle2 className={cn('h-4 w-4 shrink-0', collected.length === cfg.seals.length ? 'text-emerald-300' : 'text-white/35')} />
+                    <span className="mt-1 text-[9px] font-bold leading-none">Цель</span>
+                  </>
+                ) : (
+                  <span className="text-[10px] text-white/30 font-mono">·</span>
+                )}
               </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1 w-full min-w-0 space-y-3 rounded-xl border border-white/10 bg-black/40 p-4 text-xs text-white/75">
+          <div className="font-semibold text-white">Управление и ориентиры</div>
+          <p className="text-[11px] leading-relaxed text-white/60">
+            {cfg.gateMode === 'none'
+              ? 'Нажимайте на соседние подсвеченные клетки или стрелки ниже. Соберите обе печати и дойдите до цели.'
+              : cfg.gateMode === 'every1'
+              ? 'Ворота сдвига ◈ и ✕ переключаются на каждом шаге. Соберите печати и дойдите до цели.'
+              : 'Ворота сдвига ◈ и ✕ меняются каждые два ваших шага — следите за фазой перед поворотом в центр.'}
+          </p>
+          <div className="grid grid-cols-3 gap-1.5 max-w-[140px] mx-auto pt-1">
+            <div />
+            <button
+              type="button"
+              onClick={() => moveTo(pos.r - 1, pos.c)}
+              aria-label="Вверх"
+              className="h-10 rounded-lg border border-white/15 bg-white/5 flex items-center justify-center hover:bg-white/15 cursor-pointer"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+            <div />
+            <button
+              type="button"
+              onClick={() => moveTo(pos.r, pos.c - 1)}
+              aria-label="Влево"
+              className="h-10 rounded-lg border border-white/15 bg-white/5 flex items-center justify-center hover:bg-white/15 cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => moveTo(pos.r + 1, pos.c)}
+              aria-label="Вниз"
+              className="h-10 rounded-lg border border-white/15 bg-white/5 flex items-center justify-center hover:bg-white/15 cursor-pointer"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => moveTo(pos.r, pos.c + 1)}
+              aria-label="Вправо"
+              className="h-10 rounded-lg border border-white/15 bg-white/5 flex items-center justify-center hover:bg-white/15 cursor-pointer"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+          {cfg.gateMode !== 'none' && (
+            <div className="pt-1 text-[11px] text-white/50 font-mono">
+              Сдвиг A: {phaseAOpen ? 'открыт' : 'закрыт'} · Сдвиг B: {phaseBOpen ? 'открыт' : 'закрыт'}
+              {cfg.gateMode === 'every2' && ` · смена через ${2 - (moves % 2)} ход(а)`}
             </div>
-          </section>
+          )}
+        </div>
+      </div>
+
+      {outOfMoves && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-3">
+          <span>Ходы закончились, а улица снова ускользнула. Попробуйте другой маршрут!</span>
+          <button
+            type="button"
+            onClick={reset}
+            className="rounded-lg bg-rose-500/20 px-3 py-1 font-bold text-rose-100 hover:bg-rose-500/30 cursor-pointer shrink-0"
+          >
+            Заново
+          </button>
+        </div>
+      )}
+
+      {(won || alreadyCleared) && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>Письмо доставлено к набережной! Мини-игра пройдена — открыта боевая сцена.</span>
         </div>
       )}
     </div>
   );
 }
 
-export default function EidoliaEvents(props: Props) {
-  return props.eventId === 'LIORA_ROUTE'
-    ? <LioraRouteEvent {...props} />
-    : <SmallEvent {...props} />;
+// ==========================================
+// MINI-GAME 2: BRIDGE CALIBRATION (3 LEVELS)
+// ==========================================
+type PipeType = 'straight' | 'corner' | 'pillar';
+interface PipeTile {
+  type: PipeType;
+  rot: number; // 0..3 clockwise 90 deg
+}
+
+const BASE_PORTS: Record<Exclude<PipeType, 'pillar'>, number[]> = {
+  straight: [0, 2], // N, S
+  corner: [0, 1]    // N, E
+};
+
+const getTilePorts = (tile: PipeTile): number[] => {
+  if (tile.type === 'pillar') return [];
+  return BASE_PORTS[tile.type].map((d) => (d + tile.rot) % 4);
+};
+
+interface BridgeLevelDef {
+  size: number;
+  tiles: PipeTile[];
+}
+
+const BRIDGE_LEVELS: Record<EventLevel, BridgeLevelDef> = {
+  // Level 1: 3x3 with 2 pillars (0,2) and (1,2), 7 bridges
+  // Path: (0,0)->(0,1)->(1,1)->(1,0)->(2,0)->(2,1)->(2,2)
+  1: {
+    size: 3,
+    tiles: [
+      { type: 'corner', rot: 2 },   // (0,0) target 0 [N, E]
+      { type: 'corner', rot: 0 },   // (0,1) target 2 [S, W]
+      { type: 'pillar', rot: 0 },   // (0,2)
+      { type: 'corner', rot: 3 },   // (1,0) target 1 [E, S]
+      { type: 'corner', rot: 1 },   // (1,1) target 3 [W, N]
+      { type: 'pillar', rot: 0 },   // (1,2)
+      { type: 'corner', rot: 2 },   // (2,0) target 0 [N, E]
+      { type: 'straight', rot: 0 }, // (2,1) target 1 [E, W]
+      { type: 'corner', rot: 0 }    // (2,2) target 2 [S, W]
+    ]
+  },
+  // Level 2: 3x3 all 9 bridges S-curve
+  // Path: (0,0)->(1,0)->(2,0)->(2,1)->(1,1)->(0,1)->(0,2)->(1,2)->(2,2)
+  2: {
+    size: 3,
+    tiles: [
+      { type: 'straight', rot: 1 }, // (0,0) target 0 [N, S]
+      { type: 'corner', rot: 3 },   // (0,1) target 1 [E, S]
+      { type: 'corner', rot: 0 },   // (0,2) target 2 [S, W]
+      { type: 'straight', rot: 1 }, // (1,0) target 0 [N, S]
+      { type: 'straight', rot: 1 }, // (1,1) target 0 [N, S]
+      { type: 'straight', rot: 1 }, // (1,2) target 0 [N, S]
+      { type: 'corner', rot: 2 },   // (2,0) target 0 [N, E]
+      { type: 'corner', rot: 1 },   // (2,1) target 3 [W, N]
+      { type: 'straight', rot: 1 }  // (2,2) target 0 [N, S]
+    ]
+  },
+  // Level 3: 4x4 with 1 pillar (1,2), 15 bridges
+  // Path: (0,0)->(0,1)->(0,2)->(0,3)->(1,3)->(2,3)->(2,2)->(2,1)->(1,1)->(1,0)->(2,0)->(3,0)->(3,1)->(3,2)->(3,3)
+  3: {
+    size: 4,
+    tiles: [
+      { type: 'corner', rot: 2 },   // (0,0) target 0 [N, E]
+      { type: 'straight', rot: 0 }, // (0,1) target 1 [E, W]
+      { type: 'straight', rot: 0 }, // (0,2) target 1 [E, W]
+      { type: 'corner', rot: 0 },   // (0,3) target 2 [S, W]
+      { type: 'corner', rot: 3 },   // (1,0) target 1 [E, S]
+      { type: 'corner', rot: 0 },   // (1,1) target 2 [S, W]
+      { type: 'pillar', rot: 0 },   // (1,2)
+      { type: 'straight', rot: 1 }, // (1,3) target 0 [N, S]
+      { type: 'straight', rot: 1 }, // (2,0) target 0 [N, S]
+      { type: 'corner', rot: 2 },   // (2,1) target 0 [N, E]
+      { type: 'straight', rot: 0 }, // (2,2) target 1 [E, W]
+      { type: 'corner', rot: 1 },   // (2,3) target 3 [W, N]
+      { type: 'corner', rot: 2 },   // (3,0) target 0 [N, E]
+      { type: 'straight', rot: 0 }, // (3,1) target 1 [E, W]
+      { type: 'straight', rot: 0 }, // (3,2) target 1 [E, W]
+      { type: 'corner', rot: 0 }    // (3,3) target 2 [S, W]
+    ]
+  }
+};
+
+function BridgeCalibrationGame({
+  level,
+  alreadyCleared,
+  onSolved
+}: {
+  level: EventLevel;
+  alreadyCleared: boolean;
+  onSolved: () => void;
+}) {
+  const cfg = BRIDGE_LEVELS[level];
+  const [tiles, setTiles] = useState<PipeTile[]>(() => cfg.tiles.map((t) => ({ ...t })));
+  const [rotations, setRotations] = useState(0);
+  const [won, setWon] = useState(false);
+
+  const totalBridges = useMemo(
+    () => cfg.tiles.filter((t) => t.type !== 'pillar').length,
+    [cfg]
+  );
+
+  const { powered, isSolved } = useMemo(() => {
+    const visited = new Set<number>();
+    const queue: number[] = [];
+    const n = cfg.size;
+    const exitIdx = n * n - 1;
+
+    if (getTilePorts(tiles[0]).includes(0)) {
+      visited.add(0);
+      queue.push(0);
+    }
+
+    const deltas: Record<number, { dr: number; dc: number; opp: number }> = {
+      0: { dr: -1, dc: 0, opp: 2 },
+      1: { dr: 0, dc: 1, opp: 3 },
+      2: { dr: 1, dc: 0, opp: 0 },
+      3: { dr: 0, dc: -1, opp: 1 }
+    };
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      const r = Math.floor(curr / n);
+      const c = curr % n;
+      const ports = getTilePorts(tiles[curr]);
+      for (const dir of ports) {
+        const { dr, dc, opp } = deltas[dir];
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue;
+        const nIdx = nr * n + nc;
+        if (!visited.has(nIdx) && getTilePorts(tiles[nIdx]).includes(opp)) {
+          visited.add(nIdx);
+          queue.push(nIdx);
+        }
+      }
+    }
+
+    const exitConnected = visited.has(exitIdx) && getTilePorts(tiles[exitIdx]).includes(2);
+    const allBridgesPowered = visited.size === totalBridges;
+    return { powered: visited, isSolved: exitConnected && allBridgesPowered };
+  }, [tiles, cfg.size, totalBridges]);
+
+  useEffect(() => {
+    if (isSolved && !won) {
+      setWon(true);
+      onSolved();
+    }
+  }, [isSolved, won, onSolved]);
+
+  const rotateTile = (index: number) => {
+    if (won || tiles[index].type === 'pillar') return;
+    setTiles((prev) =>
+      prev.map((t, i) => (i === index ? { ...t, rot: (t.rot + 1) % 4 } : t))
+    );
+    setRotations((r) => r + 1);
+  };
+
+  const reset = () => {
+    setTiles(cfg.tiles.map((t) => ({ ...t })));
+    setRotations(0);
+    setWon(false);
+  };
+
+  const exitIdx = cfg.size * cfg.size - 1;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-xs text-white/70">
+        <div className="flex items-center gap-4 font-mono tabular-nums">
+          <span>
+            Повороты: <strong className="text-white">{rotations}</strong>
+          </span>
+          <span aria-hidden="true" className="text-white/25">·</span>
+          <span>
+            Контур:{' '}
+            <strong className={isSolved ? 'text-emerald-300' : 'text-cyan-300'}>
+              {isSolved ? `Соединён (${totalBridges} / ${totalBridges})` : `${powered.size} / ${totalBridges} секций`}
+            </strong>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={reset}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white/80 hover:bg-white/10 transition cursor-pointer"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> Сбросить
+        </button>
+      </div>
+
+      <div className="flex flex-col items-center py-2">
+        <div className={cn('w-full min-w-[240px]', cfg.size === 4 ? 'max-w-[340px]' : 'max-w-[300px]')}>
+          {/* Top Entry Marker over (0,0) */}
+          <div className={cn('grid gap-2 mb-1.5', cfg.size === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+            <div className="flex flex-col items-center text-xs font-semibold text-cyan-300">
+              <span>Вход</span>
+              <ArrowDown className="h-4 w-4 mt-0.5" />
+            </div>
+          </div>
+
+          <div className={cn('grid gap-2 w-full', cfg.size === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+            {tiles.map((tile, idx) => {
+              if (tile.type === 'pillar') {
+                return (
+                  <div
+                    key={idx}
+                    aria-label="Каменная колонна"
+                    className="aspect-square rounded-xl border border-white/5 bg-black/75 flex items-center justify-center text-white/20 select-none"
+                  >
+                    <ShieldAlert className="h-5 w-5" />
+                  </div>
+                );
+              }
+
+              const ports = getTilePorts(tile);
+              const active = powered.has(idx);
+              const hasN = ports.includes(0);
+              const hasE = ports.includes(1);
+              const hasS = ports.includes(2);
+              const hasW = ports.includes(3);
+
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => rotateTile(idx)}
+                  aria-label={`Повернуть участок моста ${idx + 1}`}
+                  className={cn(
+                    'aspect-square rounded-xl border relative overflow-hidden transition cursor-pointer active:scale-95',
+                    active
+                      ? 'border-cyan-400/75 bg-cyan-950/45 shadow-[0_0_16px_rgba(34,211,238,0.22)]'
+                      : 'border-white/15 bg-black/50 hover:border-white/35'
+                  )}
+                >
+                  <svg viewBox="0 0 100 100" className="w-full h-full">
+                    <g
+                      stroke={active ? '#22d3ee' : '#64748b'}
+                      strokeWidth="16"
+                      strokeLinecap="round"
+                    >
+                      {hasN && <line x1="50" y1="50" x2="50" y2="0" />}
+                      {hasE && <line x1="50" y1="50" x2="100" y2="50" />}
+                      {hasS && <line x1="50" y1="50" x2="50" y2="100" />}
+                      {hasW && <line x1="50" y1="50" x2="0" y2="50" />}
+                    </g>
+                    <circle cx="50" cy="50" r="10" fill={active ? '#a5f3fc' : '#94a3b8'} />
+                    {idx === 0 && (
+                      <polygon points="42,2 58,2 50,14" fill="#22d3ee" />
+                    )}
+                    {idx === exitIdx && (
+                      <polygon points="42,86 58,86 50,98" fill={isSolved ? '#34d399' : '#fbbf24'} />
+                    )}
+                  </svg>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Bottom Exit Marker under bottom-right tile */}
+          <div className={cn('grid gap-2 mt-1.5', cfg.size === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+            {Array.from({ length: cfg.size - 1 }).map((_, i) => (
+              <div key={i} />
+            ))}
+            <div className={cn(
+              'flex flex-col items-center text-xs font-semibold text-center leading-tight',
+              isSolved ? 'text-emerald-300' : 'text-amber-300'
+            )}>
+              <ArrowDown className="h-4 w-4 mb-0.5" />
+              <span>Белая арка</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {(won || alreadyCleared) && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>Переулок зафиксирован! Проход к Белой арке открыт — впереди короткий бой.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// MINI-GAME 3: MIRROR RESONANCE (3 LEVELS)
+// ==========================================
+const MIRROR_SYMBOLS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+
+interface MirrorLevelDef {
+  rounds: { length: number; decoys: number; stepMs: number }[];
+}
+
+const MIRROR_LEVELS: Record<EventLevel, MirrorLevelDef> = {
+  1: {
+    rounds: [
+      { length: 3, decoys: 0, stepMs: 620 },
+      { length: 4, decoys: 0, stepMs: 560 }
+    ]
+  },
+  2: {
+    rounds: [
+      { length: 3, decoys: 0, stepMs: 560 },
+      { length: 4, decoys: 0, stepMs: 500 },
+      { length: 5, decoys: 1, stepMs: 450 }
+    ]
+  },
+  3: {
+    rounds: [
+      { length: 4, decoys: 0, stepMs: 480 },
+      { length: 5, decoys: 1, stepMs: 440 },
+      { length: 6, decoys: 2, stepMs: 400 }
+    ]
+  }
+};
+
+function MirrorResonanceGame({
+  level,
+  alreadyCleared,
+  onSolved
+}: {
+  level: EventLevel;
+  alreadyCleared: boolean;
+  onSolved: () => void;
+}) {
+  const cfg = MIRROR_LEVELS[level];
+  const totalRounds = cfg.rounds.length;
+  const [round, setRound] = useState(0);
+  const [phase, setPhase] = useState<'IDLE' | 'SHOWING' | 'INPUT' | 'ERROR' | 'SOLVED'>('IDLE');
+  const [sequence, setSequence] = useState<number[]>([]);
+  const [decoys, setDecoys] = useState<number[]>([]);
+  const [activeFlash, setActiveFlash] = useState<number | null>(null);
+  const [playerStep, setPlayerStep] = useState(0);
+  const timersRef = useRef<number[]>([]);
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearTimers();
+  }, [clearTimers]);
+
+  const startRound = useCallback(
+    (targetRound: number) => {
+      clearTimers();
+      const rCfg = cfg.rounds[targetRound];
+      const pool = [0, 1, 2, 3, 4, 5];
+      const chosenDecoys: number[] = [];
+      while (chosenDecoys.length < rCfg.decoys) {
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (!chosenDecoys.includes(pick)) chosenDecoys.push(pick);
+      }
+
+      const allowed = pool.filter((i) => !chosenDecoys.includes(i));
+      const nextSeq: number[] = [];
+      for (let i = 0; i < rCfg.length; i++) {
+        nextSeq.push(allowed[Math.floor(Math.random() * allowed.length)]);
+      }
+
+      setRound(targetRound);
+      setDecoys(chosenDecoys);
+      setSequence(nextSeq);
+      setPlayerStep(0);
+      setActiveFlash(null);
+      setPhase('SHOWING');
+
+      nextSeq.forEach((mirrorIdx, idx) => {
+        const onTimer = window.setTimeout(() => setActiveFlash(mirrorIdx), idx * rCfg.stepMs + 220);
+        const offTimer = window.setTimeout(() => setActiveFlash(null), idx * rCfg.stepMs + rCfg.stepMs - 110);
+        timersRef.current.push(onTimer, offTimer);
+      });
+
+      const doneTimer = window.setTimeout(() => {
+        setActiveFlash(null);
+        setPhase('INPUT');
+      }, nextSeq.length * rCfg.stepMs + 260);
+      timersRef.current.push(doneTimer);
+    },
+    [cfg, clearTimers]
+  );
+
+  const handleTap = (idx: number) => {
+    if (phase !== 'INPUT') return;
+
+    setActiveFlash(idx);
+    const t = window.setTimeout(() => setActiveFlash(null), 180);
+    timersRef.current.push(t);
+
+    if (decoys.includes(idx) || idx !== sequence[playerStep]) {
+      setPhase('ERROR');
+      return;
+    }
+
+    const nextStep = playerStep + 1;
+    setPlayerStep(nextStep);
+
+    if (nextStep >= sequence.length) {
+      if (round + 1 >= totalRounds) {
+        setPhase('SOLVED');
+        onSolved();
+      } else {
+        const nextRound = round + 1;
+        const pauseTimer = window.setTimeout(() => startRound(nextRound), 450);
+        timersRef.current.push(pauseTimer);
+      }
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-xs text-white/70">
+        <div className="flex items-center gap-4 font-mono tabular-nums">
+          <span>
+            Раунд: <strong className="text-white">{Math.min(round + 1, totalRounds)}</strong> / {totalRounds}
+          </span>
+          <span aria-hidden="true" className="text-white/25">·</span>
+          <span>
+            Последовательность:{' '}
+            <strong className="text-rose-300">
+              {phase === 'INPUT' ? `${playerStep} / ${sequence.length}` : `${cfg.rounds[round].length} граней`}
+            </strong>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => startRound(phase === 'ERROR' ? round : 0)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-500/15 px-3.5 py-1.5 text-xs font-bold text-rose-100 hover:bg-rose-500/25 transition cursor-pointer"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          {phase === 'IDLE'
+            ? 'Запустить резонанс'
+            : phase === 'ERROR'
+            ? 'Повторить раунд'
+            : 'Начать заново'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3 max-w-[400px] mx-auto py-2">
+        {MIRROR_SYMBOLS.map((sym, idx) => {
+          const isLit = activeFlash === idx;
+          const isDecoy = decoys.includes(idx) && phase !== 'IDLE';
+
+          return (
+            <button
+              key={sym}
+              type="button"
+              disabled={phase !== 'INPUT'}
+              onClick={() => handleTap(idx)}
+              className={cn(
+                'min-h-[82px] aspect-[4/3] rounded-xl border flex flex-col items-center justify-center transition duration-150 select-none',
+                isDecoy
+                  ? 'border-purple-500/40 bg-purple-950/35 text-purple-300/70 hover:bg-purple-900/40'
+                  : isLit
+                  ? 'border-rose-300 bg-rose-500/40 text-white scale-[1.03] shadow-[0_0_24px_rgba(244,63,94,0.55)]'
+                  : phase === 'INPUT'
+                  ? 'border-white/15 bg-black/50 text-white/80 hover:border-rose-400/50 hover:bg-rose-950/25 cursor-pointer'
+                  : 'border-white/10 bg-black/40 text-white/40'
+              )}
+            >
+              <span className="text-lg font-black font-serif tracking-wider">{sym}</span>
+              <span className="mt-1 text-[10px]">
+                {isDecoy ? 'Трещина' : isLit ? 'Отзвук' : 'Зеркало'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="text-center text-xs text-white/60">
+        {phase === 'IDLE' && 'Нажмите «Запустить резонанс» и запомните порядок вспышек.'}
+        {phase === 'SHOWING' && 'Наблюдайте за зеркалами галереи…'}
+        {phase === 'INPUT' && 'Повторите последовательность вспышек без ошибок.'}
+        {phase === 'ERROR' && 'Алое отражение сбилось. Нажмите «Повторить раунд» и попробуйте снова.'}
+      </p>
+
+      {(phase === 'SOLVED' || alreadyCleared) && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-2.5 text-xs text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>Зеркальные печати сняты! Открыта короткая схватка у портрета Весперис.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// MAIN POST-2.30 EVENTS CONTROLLER
+// ==========================================
+export default function EidoliaEvents({ eventId, profile, updateProfile, setRoute }: Props) {
+  const meta = POST230_EVENTS[eventId];
+  const [levelByEvent, setLevelByEvent] = useState<Record<EidoliaEventId, EventLevel>>(() => {
+    try {
+      const saved = localStorage.getItem('ed_events_levels_v21');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          POST_LETTER: [1, 2, 3].includes(parsed?.POST_LETTER) ? parsed.POST_LETTER : 1,
+          SHIFTING_STREET: [1, 2, 3].includes(parsed?.SHIFTING_STREET) ? parsed.SHIFTING_STREET : 1,
+          MARBLE_GAZE: [1, 2, 3].includes(parsed?.MARBLE_GAZE) ? parsed.MARBLE_GAZE : 1
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      POST_LETTER: 1,
+      SHIFTING_STREET: 1,
+      MARBLE_GAZE: 1
+    };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ed_events_levels_v21', JSON.stringify(levelByEvent));
+    } catch {
+      // ignore storage errors
+    }
+  }, [levelByEvent]);
+  const [usePlayerTeam, setUsePlayerTeam] = useState(false);
+
+  const selectedLevel = levelByEvent[eventId];
+  const levelMeta = meta.levels[selectedLevel];
+
+  const minigameKey = `${eventId}_${selectedLevel}`;
+  const combatId = `${meta.combatPrefix}_${selectedLevel}`;
+
+  const clearedMinigames: string[] = profile.events?.post230Minigames || [];
+  const clearedCombats: string[] = profile.events?.post230Combats || [];
+
+  const isMinigameDone = clearedMinigames.includes(minigameKey);
+  const isCombatDone = clearedCombats.includes(combatId);
+
+  const handleMinigameSolved = useCallback(() => {
+    updateProfile((p) => {
+      const prev: string[] = p.events?.post230Minigames || [];
+      if (prev.includes(minigameKey)) return p;
+      return {
+        ...p,
+        gems: p.gems + levelMeta.minigameGems,
+        events: {
+          ...p.events,
+          post230Minigames: [...prev, minigameKey]
+        }
+      };
+    });
+  }, [minigameKey, levelMeta.minigameGems, updateProfile]);
+
+  const handleLaunchCombat = () => {
+    setRoute({
+      type: 'TRIAL_BATTLE',
+      trialId: 1,
+      testId: combatId,
+      team: usePlayerTeam ? undefined : meta.storyTeam,
+      title: `${meta.title} (${levelMeta.label})`,
+      rewardGems: isCombatDone ? 0 : levelMeta.combatGems,
+      rewardGold: isCombatDone ? 0 : levelMeta.combatGold,
+      rewardExp: isCombatDone ? 0 : levelMeta.combatExp
+    });
+  };
+
+  const activePartyPreview = usePlayerTeam ? profile.team.filter(Boolean) : meta.storyTeam;
+
+  return (
+    <div className="mx-auto max-w-5xl w-full space-y-6 pb-4">
+      {/* Banner / Story Header */}
+      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0b0a0e]">
+        <div className="relative h-48 sm:h-56 w-full overflow-hidden">
+          <img
+            src={meta.illustration}
+            alt={meta.title}
+            className="h-full w-full object-cover opacity-55"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0a0e] via-[#0b0a0e]/70 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6">
+            <div className="text-xs text-rose-300/90 font-medium">{meta.subtitle}</div>
+            <h2 className="mt-1 text-2xl sm:text-3xl font-black text-white tracking-tight">
+              {meta.title}
+            </h2>
+          </div>
+        </div>
+
+        <div className="px-5 sm:px-6 pb-6 pt-2 space-y-3">
+          <p className="text-sm text-white/80 leading-relaxed">{meta.storyLead}</p>
+          <p className="text-sm italic text-white/60 border-t border-white/10 pt-3">
+            {meta.storyBeat}
+          </p>
+        </div>
+      </div>
+
+      {/* Difficulty Level Selector */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {([1, 2, 3] as EventLevel[]).map((lvl) => {
+          const cfg = meta.levels[lvl];
+          const mgDone = clearedMinigames.includes(`${eventId}_${lvl}`);
+          const cbDone = clearedCombats.includes(`${meta.combatPrefix}_${lvl}`);
+          const allDone = mgDone && cbDone;
+          const active = selectedLevel === lvl;
+
+          return (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => setLevelByEvent((prev) => ({ ...prev, [eventId]: lvl }))}
+              className={cn(
+                'rounded-2xl border px-4 py-3 text-left transition cursor-pointer flex items-center justify-between gap-2',
+                active
+                  ? 'border-rose-400/60 bg-rose-950/35 text-white shadow-lg shadow-rose-950/30'
+                  : 'border-white/10 bg-[#0f0e13] text-white/70 hover:bg-white/5 hover:text-white'
+              )}
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-bold flex items-center gap-1.5">
+                  <span>{cfg.label}</span>
+                  <span className="text-white/30" aria-hidden="true">·</span>
+                  <span className={cn(
+                    'text-xs font-semibold',
+                    lvl === 1 ? 'text-emerald-300' : lvl === 2 ? 'text-amber-300' : 'text-rose-300'
+                  )}>
+                    {cfg.difficultyLabel}
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] font-mono tabular-nums text-white/50">
+                  +{cfg.minigameGems + cfg.combatGems} Гемов
+                </div>
+              </div>
+              {allDone && <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Stage 1: Interactive Mini-Game */}
+      <section className="rounded-3xl border border-white/10 bg-[#0f0e13] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-white/50">
+              Этап 1 · Интерактивная мини-игра · {levelMeta.label} ({levelMeta.difficultyLabel})
+            </div>
+            <h3 className="text-lg font-bold text-white mt-0.5 flex items-center gap-2">
+              <Compass className="h-5 w-5 text-amber-300" />
+              {meta.minigameTitle}
+            </h3>
+            <p className="text-xs text-white/65 mt-1 max-w-2xl leading-relaxed">
+              {levelMeta.minigameInstruction}
+            </p>
+          </div>
+          <div className="text-right font-mono text-xs tabular-nums shrink-0">
+            <div className={cn('font-bold', isMinigameDone ? 'text-emerald-300' : 'text-amber-300')}>
+              +{levelMeta.minigameGems} Гемов
+            </div>
+            <div className="text-[11px] text-white/45">
+              {isMinigameDone ? 'Получено' : 'За решение'}
+            </div>
+          </div>
+        </div>
+
+        {eventId === 'POST_LETTER' && (
+          <CourierRouteGame
+            key={`POST_LETTER_${selectedLevel}`}
+            level={selectedLevel}
+            alreadyCleared={isMinigameDone}
+            onSolved={handleMinigameSolved}
+          />
+        )}
+        {eventId === 'SHIFTING_STREET' && (
+          <BridgeCalibrationGame
+            key={`SHIFTING_STREET_${selectedLevel}`}
+            level={selectedLevel}
+            alreadyCleared={isMinigameDone}
+            onSolved={handleMinigameSolved}
+          />
+        )}
+        {eventId === 'MARBLE_GAZE' && (
+          <MirrorResonanceGame
+            key={`MARBLE_GAZE_${selectedLevel}`}
+            level={selectedLevel}
+            alreadyCleared={isMinigameDone}
+            onSolved={handleMinigameSolved}
+          />
+        )}
+      </section>
+
+      {/* Stage 2: Short Combat Encounter */}
+      <section
+        className={cn(
+          'rounded-3xl border p-5 sm:p-6 space-y-4 transition',
+          isMinigameDone
+            ? 'border-rose-500/30 bg-[#120d11]'
+            : 'border-white/10 bg-[#0d0c10] opacity-75'
+        )}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold text-rose-300/80">
+              Этап 2 · Короткая боевая сцена · {levelMeta.label} ({levelMeta.difficultyLabel})
+            </div>
+            <h3 className="text-lg font-bold text-white mt-0.5 flex items-center gap-2">
+              <Swords className="h-5 w-5 text-rose-400" />
+              {meta.combatTitle}
+            </h3>
+            <p className="text-xs text-white/65 mt-1 max-w-2xl leading-relaxed">
+              {meta.combatDesc}
+            </p>
+            <p className="text-xs font-mono text-white/50 mt-2">{levelMeta.enemySummary}</p>
+          </div>
+
+          <div className="text-right font-mono text-xs tabular-nums shrink-0 space-y-0.5">
+            <div className={cn('font-bold inline-flex items-center gap-1', isCombatDone ? 'text-emerald-300' : 'text-rose-300')}>
+              <Gem className="h-3.5 w-3.5" /> +{levelMeta.combatGems} Гемов
+            </div>
+            <div className="text-[11px] text-amber-300/80">+{levelMeta.combatGold.toLocaleString()} Золота</div>
+            <div className="text-[11px] text-emerald-300/80">+{levelMeta.combatExp.toLocaleString()} Опыта</div>
+          </div>
+        </div>
+
+        {/* Squad selector */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-4">
+          <div className="flex items-center gap-2.5">
+            {activePartyPreview.map((tid) => {
+              const info = characterBlueprints[tid]?.(tid, 1, 0, []);
+              return (
+                <div key={tid} className="flex flex-col items-center">
+                  <div className="h-10 w-10 rounded-full border border-white/20 overflow-hidden bg-black/70">
+                    <img src={getCharSplash(tid) || ''} alt={info?.name || tid} className="h-full w-full object-cover" />
+                  </div>
+                  <span className="mt-1 text-[10px] text-white/60 truncate max-w-[52px]">
+                    {info?.name || tid}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-black/50 border border-white/10">
+            <button
+              type="button"
+              onClick={() => setUsePlayerTeam(false)}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                !usePlayerTeam ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'
+              )}
+            >
+              Отряд истории (ур. 75)
+            </button>
+            <button
+              type="button"
+              onClick={() => setUsePlayerTeam(true)}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1',
+                usePlayerTeam ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'
+              )}
+            >
+              <Users className="h-3.5 w-3.5" /> Мой отряд
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          {!isMinigameDone ? (
+            <span className="text-xs text-white/50">
+              Сначала завершите мини-игру этого уровня, чтобы открыть боевую сцену.
+            </span>
+          ) : isCombatDone ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+              <CheckCircle2 className="h-4 w-4" /> Уровень пройден, награды получены.
+            </span>
+          ) : (
+            <span className="text-xs text-rose-200/80">
+              Схватка из одной волны — победа принесёт полную награду этого уровня.
+            </span>
+          )}
+
+          <button
+            type="button"
+            disabled={!isMinigameDone}
+            onClick={handleLaunchCombat}
+            className={cn(
+              'px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2',
+              !isMinigameDone
+                ? 'bg-white/5 text-white/30 border border-white/10 cursor-not-allowed'
+                : isCombatDone
+                ? 'bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer'
+                : 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-lg shadow-rose-950/60 cursor-pointer active:scale-95'
+            )}
+          >
+            <Swords className="h-4 w-4" />
+            {isCombatDone ? 'Повторить бой' : 'Начать короткий бой'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useState, useRef } from 'react';
 import { supabase } from './lib/supabase';
 import { motion, AnimatePresence } from 'motion/react';
-import { Crown, Sparkles, Trophy, Clock, Swords, Sword, Flame, Zap, Mountain, ChevronRight, Shield, Book, ArrowRight, RotateCcw, Package, Gem, Layers } from 'lucide-react';
+import { Crown, Sparkles, Trophy, Swords, Sword, Flame, Zap, Mountain, ChevronRight, Shield, Book, ArrowRight, RotateCcw, Package, Gem, Layers } from 'lucide-react';
 import BattleScreen from './components/BattleScreen';
 import CharacterMenu from './components/CharacterMenu';
 import HubMenu from './components/HubMenu';
@@ -40,11 +40,47 @@ export interface BossRushStageResult {
   stageTitle: string;
   bossName: string;
   bossElement: string;
-  duration: number;
+  totalActions: number;
   party: Combatant[];
   stats: Record<string, number>;
   totalDamage: number;
 }
+
+const getHeroStatsFromRecord = (
+  statsObj: Record<string, number>,
+  hero: Combatant,
+): { dmg: number; actions: number } => {
+  let dmg = 0;
+  if (typeof statsObj[hero.uid] === 'number') {
+    dmg = statsObj[hero.uid];
+  } else if (typeof statsObj[hero.id] === 'number') {
+    dmg = statsObj[hero.id];
+  } else {
+    const fallbackDmg = Object.entries(statsObj).find(
+      ([k]) =>
+        !k.startsWith('__') &&
+        (k === `dist_hero_${hero.id}` || k.startsWith(`dist_hero_${hero.id}_`)),
+    );
+    dmg = fallbackDmg ? (Number(fallbackDmg[1]) || 0) : 0;
+  }
+
+  let actions = 0;
+  if (typeof statsObj[`__actions:${hero.uid}`] === 'number') {
+    actions = statsObj[`__actions:${hero.uid}`];
+  } else if (typeof statsObj[`__actions:${hero.id}`] === 'number') {
+    actions = statsObj[`__actions:${hero.id}`];
+  } else {
+    const fallbackActions = Object.entries(statsObj).find(
+      ([k]) =>
+        k.startsWith('__actions:') &&
+        (k === `__actions:dist_hero_${hero.id}` ||
+          k.startsWith(`__actions:dist_hero_${hero.id}_`)),
+    );
+    actions = fallbackActions ? (Number(fallbackActions[1]) || 0) : 0;
+  }
+
+  return { dmg, actions: Math.max(0, Math.floor(actions)) };
+};
 
 // Mock initial profile for seamless dev testing
 const defaultProfile: PlayerProfile = {
@@ -75,6 +111,7 @@ const defaultProfile: PlayerProfile = {
   bossRushSeason4Claimed: false,
   bossRushSeason5Claimed: false,
   bossRushSeason6Claimed: false,
+  bossRushSeason7Claimed: false,
   achievements: {},
   expeditions: [],
   events: {
@@ -84,8 +121,9 @@ const defaultProfile: PlayerProfile = {
     completedTrials: [],
     event15Tickets: 0,
     event15StoryCompleted: [],
-    lioraRouteStage: 0,
-    update20Claimed: false
+    update21Claimed: false,
+    post230Minigames: [],
+    post230Combats: []
   },
   gachaPityS: 0,
   gachaPityA: 0,
@@ -93,6 +131,9 @@ const defaultProfile: PlayerProfile = {
   gachaPityGCMH: 0,
   echoGachaPityS: 0,
   echoGachaPityA: 0,
+  echoGachaGuaranteed: false,
+  standardEchoGachaPityS: 0,
+  standardEchoGachaPityA: 0,
   gachaGuaranteed: false,
   echoes: [],
   storyProgress: {
@@ -226,6 +267,9 @@ export const normalizeAndMigrateProfile = (raw: any): PlayerProfile => {
   ].map(value => Math.max(0, Math.min(79, Math.floor(Number(value) || 0))));
   const echoGachaPityS = Math.max(...echoPityValues);
   const echoGachaPityA = Math.max(0, Math.min(10, Math.floor(Number(parsed.echoGachaPityA) || 0)));
+  const echoGachaGuaranteed = Boolean(parsed.echoGachaGuaranteed);
+  const standardEchoGachaPityS = Math.max(0, Math.min(79, Math.floor(Number(parsed.standardEchoGachaPityS) || 0)));
+  const standardEchoGachaPityA = Math.max(0, Math.min(10, Math.floor(Number(parsed.standardEchoGachaPityA) || 0)));
 
   const teams = parsed.teams || [parsed.team || ['moyan', 'kopro'], ...Array(9).fill([])];
   while (teams.length < 10) teams.push([]);
@@ -286,6 +330,9 @@ export const normalizeAndMigrateProfile = (raw: any): PlayerProfile => {
     echoes,
     echoGachaPityS,
     echoGachaPityA,
+    echoGachaGuaranteed,
+    standardEchoGachaPityS,
+    standardEchoGachaPityA,
     roster,
     teams,
     activeTeamIndex,
@@ -393,8 +440,10 @@ export default function App() {
     { type: 'ABYSS_FLOOR', level: number, floorId: number } |
     { type: 'STORY_STAGE', stage: StoryStage, chapterId?: string } |
     { type: 'GLITCH_BATTLE', sectorId: number, level: number, name: string, rewardGems: number, rewardGold: number } |
-    { type: 'TRIAL_BATTLE', trialId: number, title: string, rewardGems: number, rewardGold: number, rewardEventCurrency?: number, team?: string[], isTestRun?: boolean, testId?: string }
+    { type: 'TRIAL_BATTLE', trialId: number, title: string, rewardGems: number, rewardGold: number, rewardExp?: number, rewardEventCurrency?: number, team?: string[], isTestRun?: boolean, testId?: string }
   >('HUB');
+  const [hubInitialTab, setHubInitialTab] = useState<'OVERVIEW' | 'SHOP' | null>(null);
+  const clearHubInitialTab = useCallback(() => setHubInitialTab(null), []);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [username, setUsername] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -888,6 +937,42 @@ export default function App() {
         const trialArts = slots.map(slot => createMediumArtifact(slot, prefSet, id));
         const c = characterBlueprints[id](id, 75, 0, trialArts); 
         applySetBonuses(c, trialArts);
+        if (route.isTestRun && id === 'alaric') {
+          applyEchoToCombatant(c, 'trial_echo_alaric', [{
+            id: 'trial_echo_alaric',
+            templateId: 'oath_that_outlived_eternity',
+            level: 80,
+            ascension: 3,
+            resonance: 1
+          }]);
+        }
+        if (route.isTestRun && id === 'miriel') {
+          applyEchoToCombatant(c, 'trial_echo_miriel', [{
+            id: 'trial_echo_miriel',
+            templateId: 'mirror_remembering_the_touch',
+            level: 80,
+            ascension: 3,
+            resonance: 1
+          }]);
+        }
+        if (route.isTestRun && id === 'aveline') {
+          applyEchoToCombatant(c, 'trial_echo_aveline', [{
+            id: 'trial_echo_aveline',
+            templateId: 'where_flowers_remember_the_sea',
+            level: 80,
+            ascension: 3,
+            resonance: 1
+          }]);
+        }
+        if (route.isTestRun && id === 'maestro') {
+          applyEchoToCombatant(c, 'trial_echo_maestro', [{
+            id: 'trial_echo_maestro',
+            templateId: 'applause_in_an_empty_hall',
+            level: 80,
+            ascension: 3,
+            resonance: 1
+          }]);
+        }
         if (c.stats.spd < 118) c.stats.spd = 118; 
         return c; 
       })
@@ -926,6 +1011,18 @@ export default function App() {
 
   const getBannerTestWaves = (testId: string) => {
     switch (testId) {
+      case 'test_miriel':
+        return [
+          [createBasicEnemy(64, 'spark'), createBasicEnemy(64, 'blaze')],
+          [createBasicEnemy(68, 'viper'), createBasicEnemy(68, 'pulse')],
+          [createBasicEnemy(72, 'aegis'), createBasicEnemy(74, 'cyrus', false, true)]
+        ];
+      case 'test_alaric':
+        return [
+          [createBasicEnemy(64, 'blaze'), createBasicEnemy(64, 'pulse')],
+          [createBasicEnemy(68, 'viper'), createBasicEnemy(68, 'cyrus')],
+          [createBasicEnemy(72, 'aegis'), createBasicEnemy(75, 'raven', false, true)]
+        ];
       case 'test_liora':
         return [
           [createBasicEnemy(62, 'spark'), createBasicEnemy(62, 'glacier')],
@@ -949,6 +1046,18 @@ export default function App() {
           [createBasicEnemy(66, 'pulse'), createBasicEnemy(66, 'raven')],
           [createBasicEnemy(70, 'maestro'), createBasicEnemy(70, 'snezhana')],
           [createBasicEnemy(74, 'spark'), createBasicEnemy(76, 'maestro', false, true)]
+        ];
+      case 'test_aveline':
+        return [
+          [createBasicEnemy(64, 'blaze'), createBasicEnemy(64, 'spark')],
+          [createBasicEnemy(68, 'glacier'), createBasicEnemy(68, 'viper')],
+          [createBasicEnemy(72, 'tide'), createBasicEnemy(74, 'blaze', false, true)]
+        ];
+      case 'test_maestro':
+        return [
+          [createBasicEnemy(66, 'pulse'), createBasicEnemy(66, 'spark')],
+          [createBasicEnemy(70, 'aegis'), createBasicEnemy(70, 'snezhana')],
+          [createBasicEnemy(74, 'viper'), createBasicEnemy(76, 'raven', false, true)]
         ];
       case 'test_vairen':
         return [[createBasicEnemy(75, 'tide'), createBasicEnemy(75), createBasicEnemy(75, undefined, false, true)]];
@@ -996,13 +1105,15 @@ export default function App() {
         { name: '«Наблюдатель Бездонного Прилива»', element: 'Electro', title: 'Этап 3: «Наблюдатель Бездонного Прилива» (Electro)' }
       ][route.stage] || { name: 'Босс', element: 'Electro', title: `Этап ${route.stage + 1}` };
 
-      const totalDmg = stageParty.reduce((sum, p) => sum + (stats[p.uid] || 0), 0);
+      const totalDmg = stageParty.reduce((sum, p) => sum + getHeroStatsFromRecord(stats, p).dmg, 0);
+      const summedPartyActions = stageParty.reduce((sum, p) => sum + getHeroStatsFromRecord(stats, p).actions, 0);
+      const totalActions = typeof stats.__totalActions === 'number' ? Math.max(0, Math.floor(stats.__totalActions)) : summedPartyActions;
       const stageResult: BossRushStageResult = {
         stage: route.stage,
         stageTitle: bossConfig.title,
         bossName: bossConfig.name,
         bossElement: bossConfig.element,
-        duration: Math.max(1, (stats.__duration as number) || 1),
+        totalActions,
         party: stageParty,
         stats: { ...stats },
         totalDamage: totalDmg
@@ -1024,18 +1135,18 @@ export default function App() {
       setLastDamageDealt(stats);
       setLastBattleParty(stageParty);
 
-      const alreadyClaimed = !!profile.bossRushSeason6Claimed;
+      const alreadyClaimed = !!profile.bossRushSeason7Claimed;
       const expReward = alreadyClaimed ? 6000 : 30000;
       const goldReward = alreadyClaimed ? 20000 : 150000;
       const gemsDrop = alreadyClaimed ? 0 : 1500;
       const droppedArtifacts = alreadyClaimed ? [] : [
-         ...Array.from({length: 5}, () => generateArtifact("storm_mirror", 5)),
-         ...Array.from({length: 5}, () => generateArtifact("coral_tide", 5))
+         ...Array.from({length: 5}, () => generateArtifact("shattered_winter", 5)),
+         ...Array.from({length: 5}, () => generateArtifact("guardian_oath", 5))
       ];
       
       setProfile(p => ({
          ...p,
-         bossRushSeason6Claimed: true,
+         bossRushSeason7Claimed: true,
          gems: p.gems + gemsDrop,
          gold: p.gold + goldReward,
          heroExp: p.heroExp + expReward,
@@ -1083,17 +1194,21 @@ export default function App() {
       const testId = route.testId;
       const isTestRun = Boolean(route.isTestRun);
       const isGroveCombat = Boolean(testId && testId.startsWith('grove_combat_'));
+      const isPost230Combat = Boolean(testId && testId.startsWith('post230_combat_'));
 
-      // Check if this test run, grove stage, or trial was already completed before
-      const alreadyCompleted = isGroveCombat
+      // Check if this test run, grove stage, post-2.30 event combat, or trial was already completed before
+      const alreadyCompleted = isPost230Combat
+        ? ((profile.events && profile.events.post230Combats) || []).includes(testId!)
+        : isGroveCombat
         ? ((profile.events && profile.events.wildGroveCombat) || []).includes(testId!)
         : (isTestRun && testId)
         ? ((profile.events && profile.events.completedTestRuns) || []).includes(testId)
         : ((profile.events && profile.events.completedTrials) || []).includes(trialId);
 
-      // Gems and gold rewards are granted ONLY on the FIRST successful completion
+      // Gems, gold, and exp rewards are granted ONLY on the FIRST successful completion
       const actualGems = alreadyCompleted ? 0 : (route.rewardGems || 0);
       const actualGold = alreadyCompleted ? 0 : (route.rewardGold || 0);
+      const actualExp = alreadyCompleted ? 0 : (route.rewardExp || 0);
       const actualEventCurrency = alreadyCompleted ? 0 : (route.rewardEventCurrency || 0);
 
       setProfile(p => {
@@ -1108,8 +1223,13 @@ export default function App() {
           ? [...prevWildGroveCombat, testId]
           : prevWildGroveCombat;
 
+        const prevPost230Combats: string[] = events.post230Combats || [];
+        const newPost230Combats = (isPost230Combat && testId && !prevPost230Combats.includes(testId))
+          ? [...prevPost230Combats, testId]
+          : prevPost230Combats;
+
         const prevCompletedTrials: number[] = events.completedTrials || [];
-        const newCompletedTrials = (!isTestRun && !isGroveCombat && !prevCompletedTrials.includes(trialId))
+        const newCompletedTrials = (!isTestRun && !isGroveCombat && !isPost230Combat && !prevCompletedTrials.includes(trialId))
           ? [...prevCompletedTrials, trialId]
           : prevCompletedTrials;
 
@@ -1117,18 +1237,20 @@ export default function App() {
           ...p,
           gems: p.gems + actualGems,
           gold: p.gold + actualGold,
+          heroExp: p.heroExp + actualExp,
           events: {
             ...events,
             event15Tickets: (events.event15Tickets || 0) + actualEventCurrency,
             completedTestRuns: newCompletedTestRuns,
             wildGroveCombat: newWildGroveCombat,
+            post230Combats: newPost230Combats,
             completedTrials: newCompletedTrials
           },
           dailies: { ...p.dailies, battlesWon: p.dailies.battlesWon + 1 }
         };
       });
 
-      setLastDrops({ exp: 0, gold: actualGold, gems: actualGems, eventCurrency: actualEventCurrency, artifacts: [] });
+      setLastDrops({ exp: actualExp, gold: actualGold, gems: actualGems, eventCurrency: actualEventCurrency, artifacts: [] });
       setLastDamageDealt(stats);
       setRoute('VICTORY');
       return;
@@ -1604,6 +1726,8 @@ export default function App() {
           onForceSyncCloud={handleForceSyncCloud}
           onForceLoadCloud={handleForceLoadCloud}
           onImportTransferCode={handleImportTransferCode}
+          initialTab={hubInitialTab}
+          onTabApplied={clearHubInitialTab}
         />
       )}
 
@@ -1612,18 +1736,44 @@ export default function App() {
       )}
 
       {currentRouteName === 'GACHA' && (
-        <Gacha profile={profile} updateProfile={setProfile} onBack={() => setRoute('HUB')} onShowEchoes={() => setRoute('ECHO_GACHA')} />
+        <Gacha
+          profile={profile}
+          updateProfile={setProfile}
+          onBack={() => { setHubInitialTab(null); setRoute('HUB'); }}
+          onShowEchoes={() => setRoute('ECHO_GACHA')}
+          onOpenShop={() => { setHubInitialTab('SHOP'); setRoute('HUB'); }}
+          onStartTrial={({ testId, title, team }) => {
+            const isCompleted = (profile.events?.completedTestRuns || []).includes(testId);
+            setRoute({
+              type: 'TRIAL_BATTLE',
+              trialId: 1,
+              isTestRun: true,
+              testId,
+              team,
+              title,
+              rewardGems: isCompleted ? 0 : 50,
+              rewardGold: isCompleted ? 0 : 10000
+            });
+          }}
+        />
       )}
       {currentRouteName === 'ECHO_GACHA' && (
         <EchoGacha
           profile={profile}
           updateProfile={setProfile}
-          onBack={() => setRoute('GACHA')}
+          onBack={() => { setHubInitialTab(null); setRoute('HUB'); }}
           onShowCharacterPrayers={() => setRoute('GACHA')}
+          onOpenShop={() => { setHubInitialTab('SHOP'); setRoute('HUB'); }}
         />
       )}
       {currentRouteName === 'EVENT_GACHA' && (
-        <Gacha profile={profile} updateProfile={setProfile} onBack={() => setRoute('HUB')} isEventGacha />
+        <Gacha
+          profile={profile}
+          updateProfile={setProfile}
+          onBack={() => { setHubInitialTab(null); setRoute('HUB'); }}
+          onOpenShop={() => { setHubInitialTab('SHOP'); setRoute('HUB'); }}
+          isEventGacha
+        />
       )}
 
       {currentRouteName === 'BP' && (
@@ -1706,7 +1856,7 @@ export default function App() {
               : route.type === 'DISTORTION_BATTLE'
               ? `ИСКАЖЕНИЕ • ЭТАП ${route.stage} / 10${route.stage === 5 ? ' • [МИД-БОСС]' : route.stage === 10 ? ' • [ФИНАЛЬНЫЙ БОСС]' : ''}`
               : route.type === 'BOSS_RUSH_BATTLE'
-              ? `ТЕНЕВОЙ НАТИСК • СЕЗОН 6 • ЭТАП ${route.stage + 1} / 3`
+              ? `ТЕНЕВОЙ НАТИСК • СЕЗОН 7 • ЭТАП ${route.stage + 1} / 3`
               : route.type === 'STORY_STAGE'
                 ? `СЮЖЕТ: ${route.stage.name.toUpperCase()} (УР. ${getAdaptiveStoryStageLevel(route.stage, (route as any).chapterId || 'chap1', profile)})${route.stage.isBoss ? ' • [БОСС]' : ''}`
                 : route.type === 'GLITCH_BATTLE'
@@ -1732,7 +1882,27 @@ export default function App() {
                 : route.type === 'GLITCH_BATTLE'
                   ? [[createGlitchSectorEnemy(route.sectorId)]]
                 : route.type === 'TRIAL_BATTLE'
-                  ? (route.testId && route.testId.startsWith('grove_combat_')
+                  ? (route.testId && route.testId.startsWith('post230_combat_')
+                      ? [
+                          route.testId === 'post230_combat_letter_1'
+                            ? [createBasicEnemy(62, 'viper'), createBasicEnemy(62, 'pulse')]
+                            : route.testId === 'post230_combat_letter_2'
+                            ? [createBasicEnemy(68, 'viper'), createBasicEnemy(68, 'pulse'), createBasicEnemy(70, 'spark')]
+                            : route.testId === 'post230_combat_letter_3'
+                            ? [createBasicEnemy(72, 'viper'), createBasicEnemy(72, 'pulse'), createBasicEnemy(74, 'spark', false, true)]
+                            : route.testId === 'post230_combat_street_1'
+                            ? [createBasicEnemy(64, 'glacier'), createBasicEnemy(64, 'tide')]
+                            : route.testId === 'post230_combat_street_2'
+                            ? [createBasicEnemy(70, 'glacier'), createBasicEnemy(70, 'tide'), createBasicEnemy(72, 'pulse')]
+                            : route.testId === 'post230_combat_street_3'
+                            ? [createBasicEnemy(74, 'glacier'), createBasicEnemy(74, 'tide'), createBasicEnemy(76, 'pulse', false, true)]
+                            : route.testId === 'post230_combat_gallery_1'
+                            ? [createBasicEnemy(66, 'blaze'), createBasicEnemy(66, 'spark')]
+                            : route.testId === 'post230_combat_gallery_2'
+                            ? [createBasicEnemy(72, 'blaze'), createBasicEnemy(74, 'maestro', false, true)]
+                            : [createBasicEnemy(75, 'blaze'), createBasicEnemy(75, 'viper'), createBasicEnemy(78, 'maestro', false, true)]
+                        ]
+                      : route.testId && route.testId.startsWith('grove_combat_')
                       ? [
                           route.testId === 'grove_combat_1' 
                             ? [createBasicEnemy(55), createBasicEnemy(55), createBasicEnemy(55)]
@@ -1877,7 +2047,8 @@ export default function App() {
               {/* Global Total Run Metrics */}
               {(() => {
                 const totalDmg = bossRushResults.reduce((sum, r) => sum + r.totalDamage, 0);
-                const totalSec = bossRushResults.reduce((sum, r) => sum + r.duration, 0);
+                const totalActions = bossRushResults.reduce((sum, r) => sum + r.totalActions, 0);
+                const overallDpa = totalActions > 0 ? Math.floor(totalDmg / totalActions) : 0;
                 const allFighters = bossRushResults.flatMap(r =>
                   r.party.map(p => ({
                     name: p.name,
@@ -1885,7 +2056,7 @@ export default function App() {
                     element: p.element,
                     stageIdx: r.stage,
                     bossName: r.bossName,
-                    damage: r.stats[p.uid] || 0
+                    damage: getHeroStatsFromRecord(r.stats, p).dmg
                   }))
                 );
                 const mvp = allFighters.length > 0 
@@ -1905,10 +2076,10 @@ export default function App() {
                     
                     <div className="bg-[#111111] border border-white/5 rounded-3xl p-5 hover:border-white/10 transition-colors flex flex-col gap-1">
                       <div className="font-bold text-[10px] text-white/40 uppercase tracking-widest flex items-center gap-2 mb-2">
-                        <Clock className="w-3.5 h-3.5" /> Общее время
+                        <Zap className="w-3.5 h-3.5" /> Средний DPA
                       </div>
                       <div className="text-2xl font-mono font-black text-white/90">
-                        {totalSec.toFixed(1)} <span className="text-xs text-white/40">СЕК</span>
+                        {overallDpa.toLocaleString()} <span className="text-xs text-white/40">• {totalActions} действ.</span>
                       </div>
                     </div>
 
@@ -1966,8 +2137,8 @@ export default function App() {
               {bossRushTab === 'all' ? (
                 <div className="grid grid-cols-1 gap-4">
                   {bossRushResults.map((stageRes, sIdx) => {
-                    const maxPartyDmg = Math.max(1, ...stageRes.party.map(p => stageRes.stats[p.uid] || 0));
-                    const stageDps = Math.floor(stageRes.totalDamage / stageRes.duration);
+                    const maxPartyDmg = Math.max(1, ...stageRes.party.map(p => getHeroStatsFromRecord(stageRes.stats, p).dmg));
+                    const stageDpa = stageRes.totalActions > 0 ? Math.floor(stageRes.totalDamage / stageRes.totalActions) : 0;
                     return (
                       <div key={sIdx} className="bg-[#111111] border border-white/5 rounded-3xl p-5 hover:border-white/10 transition-colors">
                         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/5 pb-4 mb-4">
@@ -1982,12 +2153,12 @@ export default function App() {
                           </div>
                           <div className="flex items-center gap-6 text-xs font-mono">
                             <div className="flex flex-col items-end gap-1">
-                              <span className="text-[10px] text-white/40 tracking-widest uppercase">Время</span>
-                              <span className="font-bold text-white/90">{stageRes.duration.toFixed(1)}с</span>
+                              <span className="text-[10px] text-white/40 tracking-widest uppercase">Действия</span>
+                              <span className="font-bold text-white/90">{stageRes.totalActions}</span>
                             </div>
                             <div className="flex flex-col items-end gap-1">
-                              <span className="text-[10px] text-white/40 tracking-widest uppercase">DPS</span>
-                              <span className="font-bold text-white/90">{stageDps.toLocaleString()}</span>
+                              <span className="text-[10px] text-white/40 tracking-widest uppercase">DPA</span>
+                              <span className="font-bold text-white/90">{stageDpa.toLocaleString()}</span>
                             </div>
                             <div className="flex flex-col items-end gap-1">
                               <span className="text-[10px] text-white/40 tracking-widest uppercase">Урон</span>
@@ -1999,8 +2170,9 @@ export default function App() {
                         {/* Heroes bars */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           {stageRes.party.map(hero => {
-                            const heroDmg = stageRes.stats[hero.uid] || 0;
-                            const pct = Math.max(2, (heroDmg / maxPartyDmg) * 100);
+                            const { dmg: heroDmg, actions: heroActions } = getHeroStatsFromRecord(stageRes.stats, hero);
+                            const heroDpa = heroActions > 0 ? Math.floor(heroDmg / heroActions) : 0;
+                            const pct = heroDmg > 0 ? Math.max(2, (heroDmg / maxPartyDmg) * 100) : 0;
                             const sharePct = stageRes.totalDamage > 0 ? ((heroDmg / stageRes.totalDamage) * 100).toFixed(0) : '0';
                             const splash = getCharSplash(hero.id);
                             return (
@@ -2027,6 +2199,10 @@ export default function App() {
                                     className="h-full bg-white/70 rounded-full" 
                                   />
                                 </div>
+                                <div className="flex justify-between items-center text-[10px] font-mono text-white/45">
+                                  <span>DPA: <span className="text-white/80 font-bold">{heroDpa.toLocaleString()}</span></span>
+                                  <span>Действий: {heroActions}</span>
+                                </div>
                               </div>
                             );
                           })}
@@ -2040,8 +2216,8 @@ export default function App() {
                 (() => {
                   const stageRes = bossRushResults[bossRushTab as number];
                   if (!stageRes) return null;
-                  const maxPartyDmg = Math.max(1, ...stageRes.party.map(p => stageRes.stats[p.uid] || 0));
-                  const stageDps = Math.floor(stageRes.totalDamage / stageRes.duration);
+                  const maxPartyDmg = Math.max(1, ...stageRes.party.map(p => getHeroStatsFromRecord(stageRes.stats, p).dmg));
+                  const stageDpa = stageRes.totalActions > 0 ? Math.floor(stageRes.totalDamage / stageRes.totalActions) : 0;
                   return (
                     <div className="bg-[#111111] border border-white/5 rounded-3xl p-6 text-left hover:border-white/10 transition-colors space-y-5">
                       <div className="flex flex-wrap justify-between items-center border-b border-white/5 pb-4">
@@ -2050,21 +2226,22 @@ export default function App() {
                             {stageRes.stageTitle}
                           </h3>
                           <p className="text-[10px] text-white/40 font-mono tracking-widest uppercase">
-                            Время: {stageRes.duration.toFixed(1)}с • Общий урон: {Math.floor(stageRes.totalDamage).toLocaleString()} DMG
+                            Действий: {stageRes.totalActions} • Общий урон: {Math.floor(stageRes.totalDamage).toLocaleString()} DMG
                           </p>
                         </div>
                         <div className="flex flex-col items-end">
-                          <span className="text-[10px] text-white/40 font-mono tracking-widest uppercase">Средний DPS</span>
-                          <div className="text-xl font-mono font-black text-white/90">{stageDps.toLocaleString()}</div>
+                          <span className="text-[10px] text-white/40 font-mono tracking-widest uppercase">Средний DPA</span>
+                          <div className="text-xl font-mono font-black text-white/90">{stageDpa.toLocaleString()}</div>
                         </div>
                       </div>
                       
                       <div className="space-y-3">
                         {stageRes.party
-                          .map(hero => ({ hero, dmg: stageRes.stats[hero.uid] || 0 }))
-                          .sort((a, b) => b.dmg - a.dmg)
-                          .map(({ hero, dmg }) => {
-                            const pct = Math.max(2, (dmg / maxPartyDmg) * 100);
+                          .map(hero => ({ hero, ...getHeroStatsFromRecord(stageRes.stats, hero) }))
+                          .sort((a, b) => b.dmg - a.dmg || b.actions - a.actions)
+                          .map(({ hero, dmg, actions }) => {
+                            const heroDpa = actions > 0 ? Math.floor(dmg / actions) : 0;
+                            const pct = dmg > 0 ? Math.max(2, (dmg / maxPartyDmg) * 100) : 0;
                             const sharePct = stageRes.totalDamage > 0 ? ((dmg / stageRes.totalDamage) * 100).toFixed(1) : '0';
                             const splash = getCharSplash(hero.id);
                             return (
@@ -2091,6 +2268,10 @@ export default function App() {
                                     transition={{ duration: 0.8, ease: "easeOut" }}
                                     className="h-full bg-white/70 rounded-full" 
                                   />
+                                </div>
+                                <div className="flex justify-between items-center text-[10px] font-mono text-white/45">
+                                  <span>Средний DPA: <span className="text-white/85 font-bold">{heroDpa.toLocaleString()}</span></span>
+                                  <span>Действий: {actions}</span>
                                 </div>
                               </div>
                             );
@@ -2230,19 +2411,15 @@ export default function App() {
                 {/* Damage Statistics */}
                 {lastDamageDealt && (() => {
                   const activeParty = (lastBattleParty && lastBattleParty.length > 0) ? lastBattleParty : playerParty;
-                  const matchHero = (uid: string) => {
-                    return activeParty.find(p => p.uid === uid)
-                      || activeParty.find(p => p.id === uid)
-                      || activeParty.find(p => uid.startsWith(`dist_hero_${p.id}_`) || uid === `dist_hero_${p.id}`)
-                      || activeParty.find(p => uid.includes(p.id));
-                  };
-                  const partyStats = Object.entries(lastDamageDealt)
-                    .filter(([uid]) => uid !== '__duration' && !!matchHero(uid))
-                    .sort(([, a], [, b]) => (Number(b) || 0) - (Number(a) || 0));
-                  const totalPartyDmg = partyStats.reduce((sum, [, d]) => sum + (Number(d) || 0), 0);
-                  const duration = Math.max(1, Number(lastDamageDealt.__duration) || 1);
-                  const avgDps = Math.floor(totalPartyDmg / duration);
-                  const maxDmg = Math.max(1, ...partyStats.map(([, d]) => Number(d) || 0));
+                  const partyStats = activeParty
+                    .map(hero => ({ hero, ...getHeroStatsFromRecord(lastDamageDealt, hero) }))
+                    .sort((a, b) => b.dmg - a.dmg || b.actions - a.actions);
+                  const totalPartyDmg = partyStats.reduce((sum, item) => sum + item.dmg, 0);
+                  const totalPartyActions = typeof lastDamageDealt.__totalActions === 'number'
+                    ? Math.max(0, Math.floor(lastDamageDealt.__totalActions))
+                    : partyStats.reduce((sum, item) => sum + item.actions, 0);
+                  const avgDpa = totalPartyActions > 0 ? Math.floor(totalPartyDmg / totalPartyActions) : 0;
+                  const maxDmg = Math.max(1, ...partyStats.map(item => item.dmg));
 
                   return (
                     <div className="bg-[#111111] border border-white/5 rounded-3xl p-6 w-full text-left transition-colors hover:border-white/10">
@@ -2250,26 +2427,23 @@ export default function App() {
                         <h3 className="text-[11px] font-bold text-white/70 uppercase tracking-widest flex items-center gap-2">
                           <Swords className="w-4 h-4 text-white/50" /> Анализ боя
                         </h3>
-                        {lastDamageDealt.__duration && (
-                          <div className="text-[10px] font-mono text-white/40 font-bold uppercase tracking-widest flex flex-col items-end">
-                            <span>Средний DPS</span>
-                            <span className="text-white/90 text-sm mt-0.5">
-                              {avgDps.toLocaleString()}
-                            </span>
-                          </div>
-                        )}
+                        <div className="text-[10px] font-mono text-white/40 font-bold uppercase tracking-widest flex flex-col items-end">
+                          <span>Средний DPA</span>
+                          <span className="text-white/90 text-sm mt-0.5">
+                            {avgDpa.toLocaleString()} <span className="text-[10px] text-white/45 font-normal">• {totalPartyActions} действ.</span>
+                          </span>
+                        </div>
                       </div>
                       
                       <div className="space-y-4">
-                        {partyStats.map(([uid, dmgVal]) => {
-                          const dmg = Number(dmgVal) || 0;
-                          const hero = matchHero(uid);
-                          const name = hero?.name || uid;
-                          const splash = hero ? getCharSplash(hero.id) : null;
-                          const percent = Math.max(2, (dmg / maxDmg) * 100);
+                        {partyStats.map(({ hero, dmg, actions }) => {
+                          const heroDpa = actions > 0 ? Math.floor(dmg / actions) : 0;
+                          const name = hero.name;
+                          const splash = getCharSplash(hero.id);
+                          const percent = dmg > 0 ? Math.max(2, (dmg / maxDmg) * 100) : 0;
                           
                           return (
-                            <div key={uid} className="flex flex-col gap-2">
+                            <div key={hero.uid} className="flex flex-col gap-2">
                               <div className="flex justify-between items-center text-xs font-mono">
                                 <div className="flex items-center gap-3">
                                   {splash ? (
@@ -2290,6 +2464,10 @@ export default function App() {
                                   transition={{ duration: 1.2, ease: "easeOut" }}
                                   className="h-full bg-white/70 rounded-full" 
                                 />
+                              </div>
+                              <div className="flex justify-between items-center text-[10px] font-mono text-white/45">
+                                <span>DPA: <span className="text-white/85 font-bold">{heroDpa.toLocaleString()}</span></span>
+                                <span>Действий: {actions}</span>
                               </div>
                             </div>
                           );
@@ -2423,19 +2601,15 @@ export default function App() {
             {/* Damage Statistics (Defeat) */}
             {lastDamageDealt && (() => {
               const activeParty = (lastBattleParty && lastBattleParty.length > 0) ? lastBattleParty : playerParty;
-              const matchHero = (uid: string) => {
-                return activeParty.find(p => p.uid === uid)
-                  || activeParty.find(p => p.id === uid)
-                  || activeParty.find(p => uid.startsWith(`dist_hero_${p.id}_`) || uid === `dist_hero_${p.id}`)
-                  || activeParty.find(p => uid.includes(p.id));
-              };
-              const partyStats = Object.entries(lastDamageDealt)
-                .filter(([uid]) => uid !== '__duration' && !!matchHero(uid))
-                .sort(([, a], [, b]) => (Number(b) || 0) - (Number(a) || 0));
-              const totalPartyDmg = partyStats.reduce((sum, [, d]) => sum + (Number(d) || 0), 0);
-              const duration = Math.max(1, Number(lastDamageDealt.__duration) || 1);
-              const avgDps = Math.floor(totalPartyDmg / duration);
-              const maxDmg = Math.max(1, ...partyStats.map(([, d]) => Number(d) || 0));
+              const partyStats = activeParty
+                .map(hero => ({ hero, ...getHeroStatsFromRecord(lastDamageDealt, hero) }))
+                .sort((a, b) => b.dmg - a.dmg || b.actions - a.actions);
+              const totalPartyDmg = partyStats.reduce((sum, item) => sum + item.dmg, 0);
+              const totalPartyActions = typeof lastDamageDealt.__totalActions === 'number'
+                ? Math.max(0, Math.floor(lastDamageDealt.__totalActions))
+                : partyStats.reduce((sum, item) => sum + item.actions, 0);
+              const avgDpa = totalPartyActions > 0 ? Math.floor(totalPartyDmg / totalPartyActions) : 0;
+              const maxDmg = Math.max(1, ...partyStats.map(item => item.dmg));
 
               return (
                 <div className="bg-[#111111] border border-white/5 rounded-3xl p-6 w-full max-w-2xl text-left transition-colors hover:border-white/10">
@@ -2443,26 +2617,23 @@ export default function App() {
                     <h3 className="text-[11px] font-bold text-white/70 uppercase tracking-widest flex items-center gap-2">
                       <Swords className="w-4 h-4 text-white/50" /> Анализ неудачи
                     </h3>
-                    {lastDamageDealt.__duration && (
-                      <div className="text-[10px] font-mono text-white/40 font-bold uppercase tracking-widest flex flex-col items-end">
-                        <span>Средний DPS</span>
-                        <span className="text-white/70 text-sm mt-0.5">
-                          {avgDps.toLocaleString()}
-                        </span>
-                      </div>
-                    )}
+                    <div className="text-[10px] font-mono text-white/40 font-bold uppercase tracking-widest flex flex-col items-end">
+                      <span>Средний DPA</span>
+                      <span className="text-white/70 text-sm mt-0.5">
+                        {avgDpa.toLocaleString()} <span className="text-[10px] text-white/40 font-normal">• {totalPartyActions} действ.</span>
+                      </span>
+                    </div>
                   </div>
                   
                   <div className="space-y-4">
-                    {partyStats.map(([uid, dmgVal]) => {
-                      const dmg = Number(dmgVal) || 0;
-                      const hero = matchHero(uid);
-                      const name = hero?.name || uid;
-                      const splash = hero ? getCharSplash(hero.id) : null;
-                      const percent = Math.max(2, (dmg / maxDmg) * 100);
+                    {partyStats.map(({ hero, dmg, actions }) => {
+                      const heroDpa = actions > 0 ? Math.floor(dmg / actions) : 0;
+                      const name = hero.name;
+                      const splash = getCharSplash(hero.id);
+                      const percent = dmg > 0 ? Math.max(2, (dmg / maxDmg) * 100) : 0;
                       
                       return (
-                        <div key={uid} className="flex flex-col gap-2">
+                        <div key={hero.uid} className="flex flex-col gap-2">
                           <div className="flex justify-between items-center text-xs font-mono">
                             <div className="flex items-center gap-3">
                               {splash ? (
@@ -2483,6 +2654,10 @@ export default function App() {
                                transition={{ duration: 1.2, ease: "easeOut" }}
                               className="h-full bg-white/20 rounded-full" 
                              />
+                          </div>
+                          <div className="flex justify-between items-center text-[10px] font-mono text-white/40">
+                            <span>DPA: <span className="text-white/65 font-bold">{heroDpa.toLocaleString()}</span></span>
+                            <span>Действий: {actions}</span>
                           </div>
                         </div>
                       );

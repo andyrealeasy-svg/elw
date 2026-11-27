@@ -16,9 +16,11 @@ const CHARACTER_BURSTS: Record<string, { name: string; title: string; accent: st
   kopro: { name: 'КОПРО', title: 'ЯРОСТЬ ПЕРВОЗДАННОЙ РОЩИ', accent: '#a3e635', secondary: '#34d399', glow: 'rgba(101,163,13,0.24)' },
   liora: { name: 'ЛИОРА', title: 'МИР ЗА ГРАНИЦЕЙ ЗОНТА', accent: '#7dd3fc', secondary: '#c4b5fd', glow: 'rgba(56,189,248,0.24)' },
   renn: { name: 'РЕНН', title: 'ДОСТАВКА ЛЮБОЙ ЦЕНОЙ', accent: '#fbbf24', secondary: '#fde68a', glow: 'rgba(245,158,11,0.25)' },
+  alaric: { name: 'АЛАРИК', title: 'ЗАВЕТ НЕПОКОЛЕБИМОЙ ВЕРЫ', accent: '#f59e0b', secondary: '#fde68a', glow: 'rgba(245,158,11,0.32)' },
+  miriel: { name: 'МИРИЭЛЬ', title: 'МИР, КОТОРОГО НЕТ', accent: '#22d3ee', secondary: '#bae6fd', glow: 'rgba(34,211,238,0.3)' },
 };
 
-const CharacterScene: React.FC<{ character: string; accent: string; secondary: string }> = ({ character, accent, secondary }) => {
+const CharacterScene: React.FC<{ character: string; accent: string; secondary: string; effectType?: string }> = ({ character, accent, secondary, effectType }) => {
   switch (character) {
     case 'iva':
       return (
@@ -128,6 +130,67 @@ const CharacterScene: React.FC<{ character: string; accent: string; secondary: s
           ))}
         </>
       );
+    case 'alaric':
+      return (
+        <>
+          {/* Flanking Cathedral Stone-Gold Monolith Pillars */}
+          <motion.polygon points="180,560 220,125 270,155 245,560" fill={`${accent}2a`} stroke={accent} strokeWidth="4" initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: [0, 0.9, 0] }} transition={{ duration: 0.9 }} />
+          <motion.polygon points="820,560 780,125 730,155 755,560" fill={`${accent}2a`} stroke={accent} strokeWidth="4" initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: [0, 0.9, 0] }} transition={{ duration: 0.9 }} />
+          {/* Outer Rotating Sacred Sanctuary Seal */}
+          <motion.circle cx="500" cy="300" r="215" fill="none" stroke={secondary} strokeWidth="3" strokeDasharray="18 10" initial={{ rotate: -35, scale: 0.4, opacity: 0 }} animate={{ rotate: 45, scale: [0.4, 1.08, 1.15], opacity: [0, 0.85, 0] }} transition={{ duration: 0.95 }} />
+          <motion.polygon points="500,56 675,165 628,465 500,545 372,465 325,165" fill={`${accent}1c`} stroke={secondary} strokeWidth="5" initial={{ scale: 0.35, opacity: 0 }} animate={{ scale: [0.35, 1.06, 1], opacity: [0, 0.95, 0] }} transition={{ duration: 0.95 }} />
+          {/* Scales of Judgement & Suspended Pans */}
+          <motion.path d="M315 215H685M345 215L310 305H380ZM655 215L620 305H690Z" fill={`${secondary}32`} stroke="#fffbeb" strokeWidth="4" strokeLinejoin="round" initial={{ scaleX: 0.4, opacity: 0 }} animate={{ scaleX: 1, opacity: [0, 0.95, 0] }} transition={{ duration: 0.85, delay: 0.05 }} />
+          {/* Descending Verdict Altar Spire */}
+          <motion.path d="M500 50L536 225L500 548L464 225Z" fill={`${secondary}42`} stroke="#fffbeb" strokeWidth="5" strokeLinejoin="round" initial={{ y: -70, opacity: 0 }} animate={{ y: 0, opacity: [0, 1, 0] }} transition={{ duration: 0.85 }} />
+          {/* Tectonic Shock Chevrons */}
+          {[0, 1].map(index => (
+            <motion.polygon key={`altar-ring-${index}`} points="500,130 585,245 555,435 500,485 445,435 415,245" fill="none" stroke={index === 0 ? '#fef3c7' : accent} strokeWidth={index === 0 ? 4 : 2.5} initial={{ scale: 0.45, opacity: 0 }} animate={{ scale: 1.25 + index * 0.2, opacity: [0, 0.8, 0] }} transition={{ duration: 0.85, delay: index * 0.1 }} />
+          ))}
+        </>
+      );
+    case 'miriel':
+      if (effectType === 'miriel_mirror') {
+        return (
+          <>
+            {/* Tall Gothic Mirror Portal Opening + Reflection Sweep + 3 Crown Imprint Facets */}
+            <motion.polygon points="500,56 648,150 618,468 500,546 382,468 352,150" fill={`${accent}20`} stroke={secondary} strokeWidth="5" initial={{ scaleX: 0.2, opacity: 0 }} animate={{ scaleX: [0.2, 1.06, 1], opacity: [0, 0.95, 0] }} transition={{ duration: 0.85 }} />
+            <motion.polygon points="500,98 608,170 584,438 500,502 416,438 392,170" fill="none" stroke={accent} strokeWidth="2.5" strokeDasharray="14 8" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.85, 0] }} transition={{ duration: 0.8, delay: 0.05 }} />
+            <motion.path d="M370 250L610 140M365 340L635 215" stroke="#ecfeff" strokeWidth="6" strokeLinecap="round" initial={{ x: -30, opacity: 0 }} animate={{ x: 25, opacity: [0, 0.85, 0] }} transition={{ duration: 0.72 }} />
+            {[420, 500, 580].map((cx, i) => (
+              <motion.polygon key={cx} points={`${cx},72 ${cx + 18},94 ${cx},116 ${cx - 18},94`} fill={i === 1 ? '#ffffff' : secondary} stroke={accent} strokeWidth="2.5" initial={{ scale: 0, opacity: 0 }} animate={{ scale: [0, 1.25, 1], opacity: [0, 1, 0] }} transition={{ duration: 0.75, delay: 0.06 * i }} />
+            ))}
+          </>
+        );
+      }
+      if (effectType === 'miriel_shatter') {
+        return (
+          <>
+            {/* Shattering Mirror Cage & Outward Glass Shards */}
+            <motion.polygon points="500,66 664,170 632,448 500,534 368,448 336,170" fill={`${accent}24`} stroke={secondary} strokeWidth="4" initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: [0.7, 1.18, 1.28], opacity: [0, 0.95, 0] }} transition={{ duration: 0.88 }} />
+            <motion.path d="M500 300L210 120M500 300L790 120M500 300L195 470M500 300L805 470M500 300L500 48M500 300L500 552" stroke="#ecfeff" strokeWidth="4.5" strokeLinecap="round" initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1.12, opacity: [0, 1, 0] }} transition={{ duration: 0.75 }} />
+            {[
+              { pts: '280,145 345,175 300,225', dx: -65, dy: -45 },
+              { pts: '720,145 655,175 700,225', dx: 65, dy: -45 },
+              { pts: '250,425 320,395 295,465', dx: -75, dy: 45 },
+              { pts: '750,425 680,395 705,465', dx: 75, dy: 45 },
+            ].map((shard, idx) => (
+              <motion.polygon key={idx} points={shard.pts} fill={`${secondary}66`} stroke="#ffffff" strokeWidth="3" initial={{ x: 0, y: 0, opacity: 0 }} animate={{ x: shard.dx, y: shard.dy, opacity: [0, 1, 0] }} transition={{ duration: 0.82, delay: 0.04 * idx }} />
+            ))}
+            <motion.path d="M500 130L538 258L668 300L538 342L500 470L462 342L332 300L462 258Z" fill={`${secondary}42`} stroke="#ffffff" strokeWidth="4" initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: [0.3, 1.2, 0.95], opacity: [0, 1, 0] }} transition={{ duration: 0.82 }} />
+          </>
+        );
+      }
+      return (
+        <>
+          {/* Grand Inverted Mirror Portal Splitting Open for Ultimate */}
+          <motion.path d="M315 150L495 55V545L315 450Z" fill={`${accent}24`} stroke={secondary} strokeWidth="4.5" initial={{ x: 0, opacity: 0 }} animate={{ x: -38, opacity: [0, 0.95, 0] }} transition={{ duration: 0.92 }} />
+          <motion.path d="M685 150L505 55V545L685 450Z" fill={`${accent}24`} stroke={secondary} strokeWidth="4.5" initial={{ x: 0, opacity: 0 }} animate={{ x: 38, opacity: [0, 0.95, 0] }} transition={{ duration: 0.92 }} />
+          <motion.circle cx="500" cy="300" r="220" fill="none" stroke={accent} strokeWidth="3" strokeDasharray="18 10" initial={{ rotate: -35, scale: 0.45, opacity: 0 }} animate={{ rotate: 45, scale: 1.18, opacity: [0, 0.9, 0] }} transition={{ duration: 0.95 }} />
+          <motion.path d="M130 95L445 275M870 95L555 275M130 505L445 325M870 505L555 325" stroke={secondary} strokeWidth="4.5" strokeLinecap="round" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.95, 0] }} transition={{ duration: 0.85 }} />
+          <motion.path d="M500 64L552 246L736 300L552 354L500 536L448 354L264 300L448 246Z" fill={`${secondary}44`} stroke="#ffffff" strokeWidth="4" initial={{ scale: 0.25, opacity: 0 }} animate={{ scale: [0.25, 1.18, 0.96], opacity: [0, 1, 0] }} transition={{ duration: 0.9 }} />
+        </>
+      );
     default:
       return null;
   }
@@ -162,10 +225,10 @@ export const CharacterBattleBurst: React.FC<CharacterBattleBurstProps> = React.m
             className="absolute inset-0"
             style={{ filter: `drop-shadow(0 0 18px ${config.glow})` }}
           >
-            <svg className="h-full w-full" viewBox="0 0 1000 600" preserveAspectRatio="none" fill="none">
+            <svg className="h-full w-full" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" fill="none">
               <motion.ellipse cx="500" cy="340" rx="210" ry="100" stroke={config.accent} strokeWidth="3" initial={{ scale: 0.45, opacity: 0 }} animate={{ scale: [0.45, 1.05, 1.2], opacity: [0, 0.85, 0] }} transition={{ duration: effect.level === 'ultimate' ? 1 : 0.75 }} />
               <motion.ellipse cx="500" cy="340" rx="155" ry="72" stroke={config.secondary} strokeWidth="2" strokeDasharray="14 10" initial={{ scale: 0.2, opacity: 0 }} animate={{ scale: [0.2, 1, 1.1], opacity: [0, 0.8, 0] }} transition={{ duration: 0.7, delay: 0.05 }} />
-              <CharacterScene character={character} accent={config.accent} secondary={config.secondary} />
+              <CharacterScene character={character} accent={config.accent} secondary={config.secondary} effectType={effect.type} />
             </svg>
           </motion.div>
           <motion.div
