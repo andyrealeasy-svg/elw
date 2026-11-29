@@ -609,6 +609,29 @@
   border-radius: 9999px;
 }
 
+.map-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(129, 140, 248, 0.35) rgba(10, 10, 14, 0.4);
+}
+
+.map-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.map-scrollbar::-webkit-scrollbar-track {
+  background: rgba(10, 10, 14, 0.45);
+}
+
+.map-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(129, 140, 248, 0.35);
+  border-radius: 9999px;
+}
+
+.map-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(129, 140, 248, 0.55);
+}
+
 @keyframes echo-sheen-sweep-kf {
   0% {
     transform: translate3d(-140%, 0, 0) skewX(-18deg);

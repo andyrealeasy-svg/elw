@@ -173,6 +173,11 @@ export default function StoryMenu({
       'сельва': 'selva',
       'нейрон': 'neuron',
       'неизвестный голос': 'neuron',
+      'лиора': 'liora',
+      'ренн': 'renn',
+      'аларик': 'alaric',
+      'мириэль': 'miriel',
+      'отражение мо яня': 'moyan',
     };
     const normalizedName = speakerName.trim().toLowerCase();
     const id = charId || nameMap[normalizedName] || normalizedName;
@@ -186,22 +191,27 @@ export default function StoryMenu({
       'женщина': '👵🏻',
       'музыкант': '🎻',
       'архивариус': '🗝️',
-      'весперис': '👁️'
+      'весперис': '👁️',
+      'стражник': '🛡️',
+      'торговец': '🪙',
+      'посланник': '✉️'
     };
     const emoji = npcEmoji[normalizedName] || getCharEmoji(id);
 
     let color = 'from-amber-500 to-orange-500 text-amber-300 border-amber-500/40';
     if (['selina', 'asher', 'blaze', 'ineffa'].includes(id)) {
       color = 'from-rose-500 to-red-600 text-rose-300 border-rose-500/40';
-    } else if (['krona', 'glacier'].includes(id)) {
+    } else if (['krona', 'glacier', 'miriel'].includes(id)) {
       color = 'from-cyan-500 to-blue-600 text-cyan-300 border-cyan-500/40';
-    } else if (['zephyr', 'selva', 'spark', 'pulse'].includes(id)) {
+    } else if (['liora'].includes(id)) {
+      color = 'from-sky-500 to-blue-600 text-sky-300 border-sky-500/40';
+    } else if (['zephyr', 'selva', 'spark', 'pulse', 'renn'].includes(id)) {
       color = 'from-yellow-400 to-amber-500 text-yellow-300 border-yellow-500/40';
     } else if (['maestro', 'neuron', 'raven'].includes(id)) {
       color = 'from-purple-500 to-indigo-600 text-purple-300 border-purple-500/40';
     } else if (['fenris', 'aelita', 'gaia'].includes(id)) {
       color = 'from-emerald-500 to-teal-600 text-emerald-300 border-emerald-500/40';
-    } else if (['aurum', 'moyan'].includes(id)) {
+    } else if (['aurum', 'moyan', 'alaric'].includes(id)) {
       color = 'from-amber-600 to-yellow-700 text-amber-300 border-amber-500/40';
     }
 
