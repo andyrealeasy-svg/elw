@@ -14,6 +14,7 @@ import { STORY_CHAPTERS } from '../data';
 import { PlayerProfile, StoryStage } from '../types';
 import { cn } from '../lib/utils';
 import { STORY_MAP_LOCATIONS, WorldDimensionId, WorldMapLocation } from '../data/worldMapPoints';
+import { EidoliaMapArt } from './EidoliaMapArt';
 
 interface Props {
   profile: PlayerProfile;
@@ -332,14 +333,13 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
               <svg viewBox="0 0 1000 800" preserveAspectRatio="none" className="absolute inset-0 pointer-events-none w-full h-full z-0">
                 <defs>
                   <linearGradient id="terrainFill" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor={activeDimension === 'eidolia' ? '#164e63' : '#36533d'} stopOpacity="0.36" />
-                    <stop offset="50%" stopColor={activeDimension === 'eidolia' ? '#1e293b' : '#3f6212'} stopOpacity="0.28" />
-                    <stop offset="100%" stopColor={activeDimension === 'eidolia' ? '#4c0519' : '#713f12'} stopOpacity="0.24" />
+                    <stop offset="0%" stopColor="#36533d" stopOpacity="0.36" />
+                    <stop offset="100%" stopColor="#713f12" stopOpacity="0.24" />
                   </linearGradient>
                   <linearGradient id="routeGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.82" />
-                    <stop offset="55%" stopColor="#a5b4fc" stopOpacity="0.72" />
-                    <stop offset="100%" stopColor="#fb7185" stopOpacity="0.82" />
+                    <stop offset="0%" stopColor="#d6b87c" stopOpacity="0.72" />
+                    <stop offset="52%" stopColor="#81a8b8" stopOpacity="0.68" />
+                    <stop offset="100%" stopColor="#b87b86" stopOpacity="0.72" />
                   </linearGradient>
                   <pattern id="mapGrain" width="36" height="36" patternUnits="userSpaceOnUse">
                     <circle cx="2" cy="3" r="1" fill="#d6d3d1" fillOpacity="0.12" />
@@ -348,34 +348,7 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                 </defs>
 
                 {activeDimension === 'eidolia' ? (
-                  <>
-                    {/* Expanded Twin-Wing Landmass for divided Eidolia */}
-                    <path
-                      d="M 62 96 C 172 62, 310 96, 435 84 C 482 79, 518 79, 565 84 C 695 96, 825 66, 936 112 C 974 190, 954 315, 968 430 C 982 555, 926 678, 822 710 C 712 742, 608 702, 500 714 C 392 702, 286 742, 176 710 C 78 680, 32 560, 44 430 C 56 305, 22 162, 62 96 Z"
-                      fill="url(#terrainFill)"
-                      stroke="#67e8f9"
-                      strokeOpacity="0.18"
-                      strokeWidth="2"
-                    />
-                    <path
-                      d="M 62 96 C 172 62, 310 96, 435 84 C 482 79, 518 79, 565 84 C 695 96, 825 66, 936 112 C 974 190, 954 315, 968 430 C 982 555, 926 678, 822 710 C 712 742, 608 702, 500 714 C 392 702, 286 742, 176 710 C 78 680, 32 560, 44 430 C 56 305, 22 162, 62 96 Z"
-                      fill="url(#mapGrain)"
-                    />
-                    <g fill="none" stroke="#a5f3fc" strokeOpacity="0.11" strokeWidth="1.5">
-                      <path d="M 96 168 C 215 118, 345 156, 465 142 C 585 156, 745 118, 898 168 C 930 270, 920 420, 912 560 C 865 658, 725 662, 500 668 C 275 662, 135 658, 88 560 C 80 420, 70 270, 96 168 Z" />
-                      <path d="M 142 228 C 245 186, 360 218, 472 204 C 595 218, 728 186, 854 228 C 882 315, 876 420, 868 518 C 824 596, 694 606, 500 612 C 306 606, 176 596, 132 518 C 124 420, 118 315, 142 228 Z" />
-                    </g>
-                    {/* Center Dividing Border between Old Eidolia & Central City */}
-                    <g opacity="0.45">
-                      <line x1="500" y1="68" x2="500" y2="735" stroke="#67e8f9" strokeWidth="1.5" strokeDasharray="6 8" />
-                      <text x="250" y="48" textAnchor="middle" fill="#a5f3fc" fontSize="13" fontWeight="800" letterSpacing="3">
-                        СТАРАЯ ЭЙДОЛИЯ · 1–30
-                      </text>
-                      <text x="750" y="48" textAnchor="middle" fill="#fda4af" fontSize="13" fontWeight="800" letterSpacing="3">
-                        ЦЕНТРАЛЬНЫЙ ГОРОД И ГАЛЕРЕЯ · 31–60
-                      </text>
-                    </g>
-                  </>
+                  <EidoliaMapArt />
                 ) : (
                   <>
                     <path
@@ -391,14 +364,15 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                       <path d="M 166 221 C 257 167, 344 213, 441 180 S 634 188, 741 168 S 847 218, 835 276 S 875 369, 827 425 S 857 548, 776 591 S 610 591, 509 619 S 325 604, 230 631 S 151 557, 163 484 S 128 375, 151 313 S 134 253, 166 221 Z" />
                       <path d="M 220 269 C 296 222, 365 258, 453 230 S 627 234, 719 211 S 801 253, 789 300 S 829 372, 780 419 S 813 520, 744 555 S 608 551, 515 581 S 350 571, 266 593 S 202 531, 208 472 S 178 384, 198 331 S 194 291, 220 269 Z" />
                     </g>
+                    <path d="M 99 602 C 221 556, 208 453, 345 458 C 441 461, 440 351, 561 362 C 687 374, 642 282, 810 214 C 866 192, 861 153, 889 129" fill="none" stroke="#38bdf8" strokeOpacity="0.16" strokeWidth="13" strokeLinecap="round" />
+                    <path d="M 99 602 C 221 556, 208 453, 345 458 C 441 461, 440 351, 561 362 C 687 374, 642 282, 810 214 C 866 192, 861 153, 889 129" fill="none" stroke="#7dd3fc" strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" strokeDasharray="2 8" />
+                    <path d="M 156 332 l 15 -23 l 15 23 z M 179 332 l 15 -31 l 20 31 z M 775 520 l 14 -22 l 14 22 z M 800 520 l 19 -29 l 19 29 z" fill="#c4b5fd" fillOpacity="0.11" stroke="#c4b5fd" strokeOpacity="0.16" />
                   </>
                 )}
 
-                <path d="M 99 602 C 221 556, 208 453, 345 458 C 441 461, 440 351, 561 362 C 687 374, 642 282, 810 214 C 866 192, 861 153, 889 129" fill="none" stroke="#38bdf8" strokeOpacity="0.16" strokeWidth="13" strokeLinecap="round" />
-                <path d="M 99 602 C 221 556, 208 453, 345 458 C 441 461, 440 351, 561 362 C 687 374, 642 282, 810 214 C 866 192, 861 153, 889 129" fill="none" stroke="#7dd3fc" strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" strokeDasharray="2 8" />
-                <path d={completeRoutePath} fill="none" stroke="#050807" strokeOpacity="0.8" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-                <path d={completeRoutePath} fill="none" stroke="url(#routeGlow)" strokeOpacity="0.84" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="7 8" />
-                <path d="M 156 332 l 15 -23 l 15 23 z M 179 332 l 15 -31 l 20 31 z M 775 520 l 14 -22 l 14 22 z M 800 520 l 19 -29 l 19 29 z" fill="#c4b5fd" fillOpacity="0.11" stroke="#c4b5fd" strokeOpacity="0.16" />
+                <path d={completeRoutePath} fill="none" stroke="#9ec5d6" strokeOpacity="0.12" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={completeRoutePath} fill="none" stroke="#152030" strokeOpacity="0.6" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={completeRoutePath} fill="none" stroke="url(#routeGlow)" strokeOpacity="0.82" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="6 7" />
               </svg>
 
               {/* Region Interactive Circle Nodes */}
@@ -418,39 +392,46 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                     )}
                   >
                     <div className="relative">
-                      {/* Pulsing Outer Aura */}
+                      {/* Soft Outer Aura */}
                       {unlocked && (
-                        <div className="absolute -inset-2 rounded-full blur-md opacity-40 group-hover:opacity-100 transition-opacity animate-pulse-slow duration-1000 bg-indigo-400/20" />
+                        <div
+                          className={cn(
+                            'absolute -inset-1.5 rounded-full blur-md transition-opacity duration-500',
+                            selected
+                              ? 'opacity-35 bg-amber-300/20'
+                              : 'opacity-20 group-hover:opacity-50 bg-sky-300/15'
+                          )}
+                        />
                       )}
 
                       {/* Ring Border */}
                       <div
                         className={cn(
-                          'w-9 h-9 sm:w-11 sm:h-11 lg:w-12 lg:h-12 rounded-full border-2 flex items-center justify-center relative shadow-lg transition-transform group-hover:scale-110',
+                          'w-9 h-9 sm:w-11 sm:h-11 lg:w-12 lg:h-12 rounded-full border-[1.5px] flex items-center justify-center relative backdrop-blur-sm shadow-md transition-transform group-hover:scale-105',
                           selected
-                            ? 'border-amber-400 bg-[#111111] shadow-amber-500/25'
+                            ? 'border-amber-300/65 bg-[#121924]/85 shadow-[0_0_12px_rgba(251,191,36,0.16)]'
                             : unlocked
-                              ? 'border-white/15 bg-[#111111] hover:border-indigo-400'
-                              : 'border-white/5 bg-[#0a0a0a] opacity-60'
+                              ? 'border-slate-300/20 bg-[#0d131d]/75 hover:border-sky-300/45'
+                              : 'border-slate-400/10 bg-[#090d14]/65 opacity-55'
                         )}
                       >
                         {unlocked ? (
                           <MapPin
                             className={cn(
-                              'w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 drop-shadow-[0_3px_4px_rgba(0,0,0,0.7)]',
-                              selected ? 'text-amber-300' : 'text-indigo-200'
+                              'w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)]',
+                              selected ? 'text-amber-200/95' : 'text-slate-300/80 group-hover:text-slate-200'
                             )}
                           />
                         ) : (
-                          <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/30" />
+                          <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400/35" />
                         )}
 
-                        {/* Spark indicator for unfinished Anomaly */}
+                        {/* Subtle indicator for unfinished Anomaly */}
                         {unlocked && !getAnomaliesCompleted().includes(region.anomaly.id) && (
-                          <div className="absolute -top-0.5 -right-0.5 z-10 w-2.5 h-2.5 sm:w-3 sm:h-3 bg-red-500 rounded-full border border-black animate-ping" />
+                          <div className="absolute -top-0.5 -right-0.5 z-10 w-2 h-2 sm:w-2.5 sm:h-2.5 bg-rose-500/75 rounded-full border border-[#0b1018]" />
                         )}
                       </div>
-                      <span className="absolute -bottom-1 -right-1.5 flex h-4 min-w-4 sm:h-5 sm:min-w-5 items-center justify-center rounded-full border border-indigo-300/30 bg-[#111111] px-1 text-[8px] sm:text-[9px] font-black text-indigo-200">
+                      <span className="absolute -bottom-1 -right-1.5 flex h-4 min-w-4 sm:h-[18px] sm:min-w-[18px] items-center justify-center rounded-full border border-slate-400/25 bg-[#0c121b]/85 px-1 text-[8px] sm:text-[9px] font-semibold text-slate-300/85 tabular-nums">
                         {index + 1}
                       </span>
                     </div>
@@ -458,21 +439,21 @@ export default function WorldMap({ profile, updateProfile, setRoute, onBack }: P
                     {/* Region Information Bubble */}
                     <div
                       className={cn(
-                        'mt-1 sm:mt-1.5 px-1 sm:px-1.5 py-0.5 sm:py-1 bg-[#111111]/90 backdrop-blur-md rounded-lg sm:rounded-xl border text-center transition-colors shadow-xl',
-                        selected ? 'border-amber-500/60 text-white' : 'border-white/10 text-white/55 group-hover:text-white'
+                        'mt-1 sm:mt-1.5 px-1 sm:px-1.5 py-0.5 sm:py-1 bg-[#0d131d]/78 backdrop-blur-sm rounded-lg sm:rounded-xl border text-center transition-colors shadow-lg',
+                        selected ? 'border-amber-400/45 text-slate-100' : 'border-slate-300/15 text-slate-300/75 group-hover:text-slate-100'
                       )}
                     >
-                      <div className="text-[7px] sm:text-[8px] lg:text-[9px] font-black leading-tight max-w-[66px] sm:max-w-[76px] lg:max-w-[84px] uppercase tracking-tighter line-clamp-2">
+                      <div className="text-[7px] sm:text-[8px] lg:text-[9px] font-bold leading-tight max-w-[66px] sm:max-w-[76px] lg:max-w-[84px] uppercase tracking-tight line-clamp-2">
                         {region.name}
                       </div>
                       {!unlocked && (
-                        <div className="hidden sm:block text-[7px] text-red-500/80 font-mono font-extrabold uppercase mt-0.5">
+                        <div className="hidden sm:block text-[7px] text-rose-400/70 font-mono font-bold uppercase mt-0.5">
                           Закрыто
                         </div>
                       )}
                       <div className="mt-0.5 sm:mt-1 flex justify-center gap-1">
-                        <Gift className={cn('h-2.5 w-2.5 sm:h-3 sm:w-3', getChestsClaimed().includes(region.chest.id) ? 'text-emerald-400' : 'text-amber-400')} />
-                        <ShieldAlert className={cn('h-2.5 w-2.5 sm:h-3 sm:w-3', getAnomaliesCompleted().includes(region.anomaly.id) ? 'text-emerald-400' : 'text-rose-400')} />
+                        <Gift className={cn('h-2.5 w-2.5 sm:h-3 sm:w-3', getChestsClaimed().includes(region.chest.id) ? 'text-emerald-400/75' : 'text-amber-300/80')} />
+                        <ShieldAlert className={cn('h-2.5 w-2.5 sm:h-3 sm:w-3', getAnomaliesCompleted().includes(region.anomaly.id) ? 'text-emerald-400/75' : 'text-rose-400/75')} />
                       </div>
                     </div>
                   </button>
